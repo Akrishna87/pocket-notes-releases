@@ -24,6 +24,7 @@ object Icons {
     val Play = icon("M7 4l13 8l-13 8z")
     val Settings = icon("M10.4 5.2L10.6 2.5L13.4 2.5L13.6 5.2L15.7 6.0L17.7 4.3L19.7 6.3L18.0 8.3L18.8 10.4L21.5 10.6L21.5 13.4L18.8 13.6L18.0 15.7L19.7 17.7L17.7 19.7L15.7 18.0L13.6 18.8L13.4 21.5L10.6 21.5L10.4 18.8L8.3 18.0L6.3 19.7L4.3 17.7L6.0 15.7L5.2 13.6L2.5 13.4L2.5 10.6L5.2 10.4L6.0 8.3L4.3 6.3L6.3 4.3L8.3 6.0zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6", 1.6f)
     val Bell = icon("M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21.5h4")
+    val Offline = icon("M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14")
     val Link = icon("M11 8H8a4 4 0 0 0 0 8h3M13 8h3a4 4 0 0 1 0 8h-3M9 12h6")
 
     private fun icon(path: String, strokeWidth: Float = 1.8f): ImageVector =

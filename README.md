@@ -21,6 +21,11 @@ app first, because that deletes your saved links.
 Your links are stored on your phone. To keep a copy, open **Settings** in the app and tap **Back up automatically**. Choose a
 place once, such as Google Drive, and the app updates your backup there every day.
 
+## Reading offline
+
+The app keeps the text and pictures of your unread articles on your phone, so you can read them without internet. A small
+arrow in the list marks the ones that are ready. Some sites don't allow it, and those articles still open in your browser.
+
 ## Reminders
 
 Under **Remind me**, pick a time when you save a link, or later on the link's own page.
@@ -51,6 +56,8 @@ Raise `versionCode` and `versionName`, build a signed release, and in one commit
   later when a link was saved offline.
 - `data/Backup.kt`: the backup file format. A new column on `SavedLink` also needs adding there.
 - `data/AutoBackup.kt`: the daily backup. `data/Reminders.kt`: the alarm and notification for reminders.
+- `data/OfflineArticles.kt`: keeps articles for reading offline, one folder per link, outside the database and backups.
+  `data/Article.kt` finds the article on a page, using Readability4J (Apache License 2.0).
 - `data/Updates.kt`: looks for a newer version in `latest.json`.
 - `ui/Theme.kt`: every colour, font, shape and kind style.
 - `ui/`: the screens. `ShareActivity` shows the save sheet over other apps.

@@ -91,17 +91,19 @@ private val kindsByPriority = listOf(
 
 /** Recipe pages often also describe a video and an article, so the most specific type wins. */
 private fun Document.mainStructuredData(): Pair<LinkKind?, JSONObject?> {
-    val items = select("script[type=application/ld+json]").flatMap { script ->
-        try {
-            flatten(JSONTokener(script.data()).nextValue())
-        } catch (_: JSONException) {
-            emptyList() // Broken structured data is common; the other tags still work.
-        }
-    }
+    val items = structuredData()
     for ((kind, types) in kindsByPriority) {
         items.firstOrNull { item -> item.types().any { it in types } }?.let { return kind to it }
     }
     return null to null
+}
+
+internal fun Document.structuredData(): List<JSONObject> = select("script[type=application/ld+json]").flatMap { script ->
+    try {
+        flatten(JSONTokener(script.data()).nextValue())
+    } catch (_: JSONException) {
+        emptyList() // Broken structured data is common; the other tags still work.
+    }
 }
 
 private fun flatten(value: Any?): List<JSONObject> = when (value) {

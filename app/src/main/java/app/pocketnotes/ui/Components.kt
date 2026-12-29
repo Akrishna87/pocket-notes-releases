@@ -79,23 +79,24 @@ fun formatMinutes(minutes: Int): String = when {
 fun countLinks(count: Int) = if (count == 1) "1 link" else "$count links"
 
 @Composable
-fun MetaLine(link: SavedLink, modifier: Modifier = Modifier) {
+fun MetaLine(link: SavedLink, offline: Boolean, modifier: Modifier = Modifier) {
     val sub = AppTheme.colors.sub
     Row(modifier, Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
         Icon(link.kind.style.icon, link.kind.style.name, Modifier.size(15.dp), tint = sub)
         Text(link.meta(), Modifier.weight(1f, fill = false), style = Type.meta, color = sub)
+        if (offline) Icon(Icons.Offline, "Can be read offline", Modifier.size(15.dp), tint = sub)
         if (link.remindAt != null) Icon(Icons.Bell, "Has a reminder", Modifier.size(15.dp), tint = sub)
     }
 }
 
 @Composable
-fun LinkRow(link: SavedLink, onClick: () -> Unit, modifier: Modifier = Modifier, divider: Boolean = true) {
+fun LinkRow(link: SavedLink, offline: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, divider: Boolean = true) {
     Column(modifier.clickable(role = Role.Button, onClick = onClick).padding(horizontal = Gutter)) {
         if (divider) HorizontalDivider(color = AppTheme.colors.line)
         Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), Arrangement.spacedBy(18.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(link.title, style = Type.row, color = AppTheme.colors.ink, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                MetaLine(link, Modifier.padding(top = 8.dp))
+                MetaLine(link, offline, Modifier.padding(top = 8.dp))
             }
             Photo(link.imageUrl, Modifier.size(92.dp))
         }

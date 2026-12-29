@@ -84,7 +84,7 @@ private fun Mosaic(photos: List<String>) {
 }
 
 @Composable
-fun CollectionScreen(collection: LinkCollection, links: List<SavedLink>, onBack: () -> Unit, onOpen: (Long) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+fun CollectionScreen(collection: LinkCollection, links: List<SavedLink>, isOffline: (SavedLink) -> Boolean, onBack: () -> Unit, onOpen: (Long) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AppTheme.colors
     var confirming by rememberSaveable { mutableStateOf(false) }
     StatusBarIcons()
@@ -102,7 +102,7 @@ fun CollectionScreen(collection: LinkCollection, links: List<SavedLink>, onBack:
             }
         }
         if (links.isEmpty()) item { EmptyState("Nothing here yet", "Links you save to ${collection.name} will show here.") }
-        items(links, key = { it.id }) { LinkRow(it, { onOpen(it.id) }) }
+        items(links, key = { it.id }) { LinkRow(it, isOffline(it), { onOpen(it.id) }) }
     }
     if (confirming) {
         AlertDialog(

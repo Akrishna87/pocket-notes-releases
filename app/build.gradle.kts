@@ -19,8 +19,8 @@ android {
         applicationId = "app.pocketnotes"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.4.0"
+        versionCode = 7
+        versionName = "0.5.0"
     }
 
     signingConfigs {
@@ -81,6 +81,7 @@ dependencies {
     implementation(libs.coil.okhttp)
     implementation(libs.okhttp)
     implementation(libs.jsoup)
+    implementation(libs.readability4j)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

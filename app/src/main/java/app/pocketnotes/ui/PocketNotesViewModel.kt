@@ -10,14 +10,18 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import app.pocketnotes.PocketNotesApp
 import app.pocketnotes.data.AutoBackup
 import app.pocketnotes.data.BackupFiles
+import app.pocketnotes.data.ArticleBlock
 import app.pocketnotes.data.LinkKind
 import app.pocketnotes.data.LinkRepository
 import app.pocketnotes.data.LinkCollection
+import app.pocketnotes.data.OfflineArticles
+import app.pocketnotes.data.OfflineState
 import app.pocketnotes.data.RestoreResult
 import app.pocketnotes.data.SavedLink
 import app.pocketnotes.data.UnreadableBackupException
 import app.pocketnotes.data.UpdateChecker
 import app.pocketnotes.data.UpdateStatus
+import app.pocketnotes.data.canBeOffline
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +32,14 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 
 /** Everything saved. [loaded] is false until the first read, so an empty state never flashes at launch. */
-data class Library(val links: List<SavedLink> = emptyList(), val collections: List<LinkCollection> = emptyList(), val loaded: Boolean = false) {
+data class Library(
+    val links: List<SavedLink> = emptyList(),
+    val collections: List<LinkCollection> = emptyList(),
+    private val offline: Map<Long, OfflineState> = emptyMap(),
+    val loaded: Boolean = false,
+) {
+    fun offlineState(link: SavedLink): OfflineState? = offline[link.id].takeIf { link.canBeOffline }
+    fun isOffline(link: SavedLink) = offlineState(link) == OfflineState.SAVED
     fun link(id: Long) = links.find { it.id == id }
     fun collection(id: Long?) = collections.find { it.id == id }
     fun inCollection(id: Long) = links.filter { it.collectionId == id }
@@ -44,8 +55,8 @@ fun List<SavedLink>.matching(query: String, kind: LinkKind?): List<SavedLink> {
     }
 }
 
-class PocketNotesViewModel(private val repository: LinkRepository, private val backupFiles: BackupFiles, private val autoBackup: AutoBackup, private val updates: UpdateChecker) : ViewModel() {
-    val library: StateFlow<Library> = combine(repository.links, repository.collections) { links, collections -> Library(links, collections, loaded = true) }
+class PocketNotesViewModel(private val repository: LinkRepository, private val articles: OfflineArticles, private val backupFiles: BackupFiles, private val autoBackup: AutoBackup, private val updates: UpdateChecker) : ViewModel() {
+    val library: StateFlow<Library> = combine(repository.links, repository.collections, articles.states) { links, collections, offline -> Library(links, collections, offline, loaded = true) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Library())
 
     fun setDone(id: Long, done: Boolean) = run { repository.setDone(id, done) }
@@ -55,7 +66,12 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val b
     fun setNote(id: Long, note: String) = run { repository.setNote(id, note) }
     fun setReminder(id: Long, at: Long?) = run { repository.setReminder(id, at) }
     fun toggleIngredient(id: Long, position: Int) = run { repository.toggleIngredient(id, position) }
-    fun retryPreview(id: Long) = run { repository.retryPreview(id) }
+    fun retryPreview(id: Long) = run {
+        repository.retryPreview(id)
+        articles.retry(id)
+    }
+    fun retryArticle(id: Long) = articles.retry(id)
+    suspend fun article(id: Long): List<ArticleBlock>? = articles.read(id)
     fun restore(link: SavedLink) = run { repository.restore(link) }
     fun deleteCollection(id: Long) = run { repository.deleteCollection(id) }
     fun saveCollection(collection: LinkCollection, onSaved: (Long) -> Unit = {}) = run { onSaved(repository.saveCollection(collection)) }
@@ -150,7 +166,7 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val b
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as PocketNotesApp
-                PocketNotesViewModel(app.repository, app.backupFiles, app.autoBackup, app.updateChecker)
+                PocketNotesViewModel(app.repository, app.offlineArticles, app.backupFiles, app.autoBackup, app.updateChecker)
             }
         }
     }

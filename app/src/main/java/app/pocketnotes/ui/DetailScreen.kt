@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.pocketnotes.data.LinkCollection
 import app.pocketnotes.data.LinkKind
+import app.pocketnotes.data.OfflineState
 import app.pocketnotes.data.PreviewState
 import app.pocketnotes.data.SavedLink
 import kotlinx.coroutines.delay
@@ -67,10 +68,12 @@ class DetailActions(
     val newCollection: () -> Unit,
     val toggleIngredient: (Int) -> Unit,
     val retryPreview: () -> Unit,
+    val read: () -> Unit,
+    val retryArticle: () -> Unit,
 )
 
 @Composable
-fun DetailScreen(link: SavedLink, collections: List<LinkCollection>, actions: DetailActions, modifier: Modifier = Modifier) {
+fun DetailScreen(link: SavedLink, offline: OfflineState?, collections: List<LinkCollection>, actions: DetailActions, modifier: Modifier = Modifier) {
     val colors = AppTheme.colors
     val scroll = rememberScrollState()
     val photoEnd = with(LocalDensity.current) { (PhotoHeight - 48.dp).roundToPx() }
@@ -94,6 +97,7 @@ fun DetailScreen(link: SavedLink, collections: List<LinkCollection>, actions: De
                 )
                 Text(link.meta(), Modifier.padding(top = 10.dp), style = Type.detail, color = colors.sub)
                 PreviewStatus(link, actions.retryPreview)
+                if (link.previewState == PreviewState.READY) OfflineStatus(link, offline, actions)
                 link.description?.let { Text(it, Modifier.padding(top = 18.dp), style = Type.about, color = colors.ink) }
                 if (link.ingredients.isNotEmpty()) Ingredients(link, actions.toggleIngredient)
 
@@ -121,7 +125,8 @@ fun DetailScreen(link: SavedLink, collections: List<LinkCollection>, actions: De
         ) {
             val style = link.kind.style
             BigButton(if (link.isDone) "Undo ${style.done.lowercase()}" else style.markDone, { actions.setDone(!link.isDone) }, quiet = true)
-            BigButton(style.open, actions.open, Modifier.weight(1f))
+            if (offline == OfflineState.SAVED) BigButton("Read article", actions.read, Modifier.weight(1f))
+            else BigButton(style.open, actions.open, Modifier.weight(1f))
         }
     }
 }
@@ -152,10 +157,25 @@ private fun PreviewStatus(link: SavedLink, onRetry: () -> Unit) {
     when (link.previewState) {
         PreviewState.READY -> Unit
         PreviewState.PENDING -> Text("The preview fills in when you're online.", Modifier.padding(top = 14.dp), style = Type.meta, color = AppTheme.colors.sub)
-        PreviewState.FAILED -> Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Text("This page didn't share a preview.", Modifier.weight(1f), style = Type.meta, color = AppTheme.colors.sub)
-            Chip("Try again", false, onRetry)
-        }
+        PreviewState.FAILED -> StatusRow("This page didn't share a preview.", "Try again", onRetry)
+    }
+}
+
+@Composable
+private fun OfflineStatus(link: SavedLink, offline: OfflineState?, actions: DetailActions) {
+    when {
+        offline == OfflineState.SAVED -> StatusRow("You can read this without internet.", "Open website", actions.open)
+        link.kind != LinkKind.ARTICLE || link.isDone -> Unit
+        offline == OfflineState.UNAVAILABLE -> StatusRow("This article couldn't be saved for reading offline.", "Try again", actions.retryArticle)
+        else -> Text("This article is saved for reading offline when you have internet.", Modifier.padding(top = 14.dp), style = Type.meta, color = AppTheme.colors.sub)
+    }
+}
+
+@Composable
+private fun StatusRow(message: String, action: String, onAction: () -> Unit) {
+    Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Text(message, Modifier.weight(1f), style = Type.meta, color = AppTheme.colors.sub)
+        Chip(action, false, onAction)
     }
 }
 

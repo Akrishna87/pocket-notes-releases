@@ -88,8 +88,8 @@ fun LinksScreen(library: Library, onOpen: (Long) -> Unit, onSettings: () -> Unit
                 }
             }
         }
-        if (lead != null) item(key = lead.id) { LeadStory(lead, { onOpen(lead.id) }, Modifier.animateItem()) }
-        items(if (lead == null) shown else shown.drop(1), key = { it.id }) { LinkRow(it, { onOpen(it.id) }, Modifier.animateItem(), divider = it != shown.first()) }
+        if (lead != null) item(key = lead.id) { LeadStory(lead, library.isOffline(lead), { onOpen(lead.id) }, Modifier.animateItem()) }
+        items(if (lead == null) shown else shown.drop(1), key = { it.id }) { LinkRow(it, library.isOffline(it), { onOpen(it.id) }, Modifier.animateItem(), divider = it != shown.first()) }
     }
 }
 
@@ -131,10 +131,10 @@ private fun Tab(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LeadStory(link: SavedLink, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun LeadStory(link: SavedLink, offline: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(start = Gutter, end = Gutter, top = 20.dp, bottom = 22.dp)) {
         Photo(link.imageUrl, Modifier.fillMaxWidth().height(250.dp))
         Text(link.title, Modifier.padding(top = 16.dp), style = Type.lead, color = AppTheme.colors.ink, maxLines = 4, overflow = TextOverflow.Ellipsis)
-        MetaLine(link, Modifier.padding(top = 8.dp))
+        MetaLine(link, offline, Modifier.padding(top = 8.dp))
     }
 }

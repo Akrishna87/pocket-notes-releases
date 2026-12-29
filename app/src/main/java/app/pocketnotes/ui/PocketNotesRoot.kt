@@ -54,6 +54,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.pocketnotes.BuildConfig
+import app.pocketnotes.data.ArticleBlock
 import app.pocketnotes.data.LinkCollection
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -62,6 +63,7 @@ private const val LINKS = "links"
 private const val POCKETS = "collections"
 private const val POCKET = "collection/{id}"
 private const val DETAIL = "link/{id}"
+private const val READER = "read/{id}"
 private const val SETTINGS = "settings"
 private const val BACKUP_TYPE = "application/json"
 
@@ -140,7 +142,7 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
                     val collection = library.collection(backStackEntry.arguments?.getLong("id"))
                     if (collection != null) {
                         CollectionScreen(
-                            collection, library.inCollection(collection.id),
+                            collection, library.inCollection(collection.id), library::isOffline,
                             onBack = { nav.popBackStack() },
                             onOpen = { nav.navigate("link/$it") },
                             onEdit = { editingCollection = collection.id },
@@ -154,7 +156,7 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
                     val link = library.link(backStackEntry.arguments?.getLong("id") ?: 0)
                     if (link != null) {
                         DetailScreen(
-                            link, library.collections,
+                            link, library.offlineState(link), library.collections,
                             DetailActions(
                                 back = { nav.popBackStack() },
                                 delete = {
@@ -175,14 +177,37 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
                                 newCollection = { linkForNewCollection = link.id; editingCollection = NEW_POCKET },
                                 toggleIngredient = { viewModel.toggleIngredient(link.id, it) },
                                 retryPreview = { viewModel.retryPreview(link.id) },
+                                read = { nav.navigate("read/${link.id}") { launchSingleTop = true } },
+                                retryArticle = { viewModel.retryArticle(link.id) },
                             ),
                         )
                     } else {
                         LeaveIfGone(library, nav, DETAIL)
                     }
                 }
+                composable(READER, listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
+                    val id = backStackEntry.arguments?.getLong("id") ?: 0
+                    var article by remember { mutableStateOf<List<ArticleBlock>?>(null) }
+                    LaunchedEffect(id) {
+                        article = viewModel.article(id)
+                        if (article == null) nav.popBackStack()
+                    }
+                    val link = library.link(id)
+                    val blocks = article
+                    if (link != null && blocks != null) {
+                        ReaderScreen(
+                            link, blocks,
+                            onBack = { nav.popBackStack() },
+                            onOpenLink = { context.openLink(it) },
+                            onDone = {
+                                viewModel.setDone(id, true)
+                                nav.popBackStack()
+                            },
+                        )
+                    }
+                }
             }
-            if (route != DETAIL && route != SETTINGS) {
+            if (route != DETAIL && route != READER && route != SETTINGS) {
                 NavBar(
                     route,
                     onLinks = { nav.switchTo(LINKS) },

@@ -2,10 +2,12 @@ package app.pocketnotes
 
 import android.app.Application
 import androidx.room.Room
+import app.pocketnotes.data.ArticleWorker
 import app.pocketnotes.data.AutoBackup
 import app.pocketnotes.data.BackupFiles
 import app.pocketnotes.data.LinkDatabase
 import app.pocketnotes.data.LinkRepository
+import app.pocketnotes.data.OfflineArticles
 import app.pocketnotes.data.PreviewFetcher
 import app.pocketnotes.data.PreviewWorker
 import app.pocketnotes.data.Reminders
@@ -15,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 class PocketNotesApp : Application() {
@@ -37,11 +40,14 @@ class PocketNotesApp : Application() {
 
     val autoBackup by lazy { AutoBackup(this, backupFiles) }
 
+    val offlineArticles by lazy { OfflineArticles(File(noBackupFilesDir, "articles"), previewFetcher) { ArticleWorker.enqueue(this, it) } }
+
     val reminders by lazy { Reminders(this, linkDao) }
 
     override fun onCreate() {
         super.onCreate()
         scope.launch { reminders.keepArmed() }
+        scope.launch { offlineArticles.keepSaved(repository.links) }
         scope.launch { autoBackup.checkAtStart() }
     }
 }
