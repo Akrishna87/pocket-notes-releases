@@ -48,6 +48,21 @@ fun guessKind(url: String): LinkKind {
     }
 }
 
+enum class OpenPlace { IN_APP, OTHER_APP, OTHER_APP_IF_INSTALLED }
+
+/**
+ * Pages and videos open inside the app. Podcasts go to their own app, because sound here stops when the screen turns off.
+ * Anything else, such as a map or an Instagram post, opens in its own app if the phone has one.
+ */
+fun placeToOpen(url: String, kind: LinkKind): OpenPlace = when {
+    guessKind(url) == LinkKind.VIDEO || kind == LinkKind.ARTICLE || kind == LinkKind.RECIPE -> OpenPlace.IN_APP
+    kind == LinkKind.PODCAST -> OpenPlace.OTHER_APP
+    else -> OpenPlace.OTHER_APP_IF_INSTALLED
+}
+
+/** Android blocks unencrypted pages in apps, and nearly every site has an encrypted address too. */
+fun encryptedAddress(url: String): String = if (url.startsWith("http://", ignoreCase = true)) "https://" + url.substring(7) else url
+
 private fun trimTrailingPunctuation(url: String): String {
     var end = url.length
     while (end > 0) {

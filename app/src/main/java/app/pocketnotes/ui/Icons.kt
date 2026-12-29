@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 object Icons {
     val Search = icon("M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16.5 16.5L21 21")
     val Back = icon("M20 12H4M11 5l-7 7l7 7")
+    val Close = icon("M6 6l12 12M18 6L6 18")
+    val OpenElsewhere = icon("M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9")
     val Delete = icon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13")
     val Edit = icon("M4 20l1-5L16 4l4 4L9 19zM13 7l4 4")
     val Check = icon("M5 13l5 5L19 7", 3.2f)

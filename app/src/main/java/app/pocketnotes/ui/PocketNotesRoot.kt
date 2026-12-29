@@ -3,6 +3,8 @@ package app.pocketnotes.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,7 +58,10 @@ import androidx.navigation.navArgument
 import app.pocketnotes.BuildConfig
 import app.pocketnotes.data.ArticleBlock
 import app.pocketnotes.data.LinkCollection
+import app.pocketnotes.data.LinkKind
+import app.pocketnotes.data.OpenPlace
 import app.pocketnotes.data.isImage
+import app.pocketnotes.data.placeToOpen
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -69,6 +74,7 @@ private const val SUGGESTIONS = "suggestions"
 private const val TASTE = "taste"
 private const val SETTINGS = "settings"
 private const val IMAGE = "image/{id}"
+private const val BROWSER = "web/{address}"
 
 /** Files get no other ending than the one the app gives them. */
 private const val BACKUP_TYPE = "application/octet-stream"
@@ -159,7 +165,7 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
                         suggestions,
                         onKind = viewModel::setSuggestedKind,
                         onRefresh = viewModel::refreshSuggestions,
-                        onOpen = { context.openLink(it.url) },
+                        onOpen = { nav.openPage(context, it.url, it.kind) },
                         onSave = { viewModel.saveSuggestion(it) { scope.launch { snackbar.showSnackbar(savedMessage(null)) } } },
                         onOpenSaved = { nav.navigate("link/$it") },
                         onTaste = { nav.navigate(TASTE) { launchSingleTop = true } },
@@ -203,7 +209,7 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
                                         }
                                     }
                                 },
-                                open = { if (link.isImage) nav.navigate("image/${link.id}") { launchSingleTop = true } else context.openLink(link.url) },
+                                open = { if (link.isImage) nav.navigate("image/${link.id}") { launchSingleTop = true } else nav.openPage(context, link.url, link.kind) },
                                 setDone = { viewModel.setDone(link.id, it) },
                                 setTitle = { viewModel.setTitle(link.id, it) },
                                 setNote = { viewModel.setNote(link.id, it) },
@@ -225,6 +231,13 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
                     val link = library.link(backStackEntry.arguments?.getLong("id") ?: 0)
                     if (link != null) ImageScreen(link, onBack = { nav.popBackStack() }) else LeaveIfGone(library, nav, IMAGE)
                 }
+                composable(BROWSER) { backStackEntry ->
+                    BrowserScreen(
+                        backStackEntry.arguments?.getString("address").orEmpty(),
+                        onClose = { nav.popBackStack(BROWSER, inclusive = true) },
+                        onOpenElsewhere = { context.openLink(it) },
+                    )
+                }
                 composable(READER, listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
                     val id = backStackEntry.arguments?.getLong("id") ?: 0
                     var article by remember { mutableStateOf<List<ArticleBlock>?>(null) }
@@ -238,7 +251,7 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
                         ReaderScreen(
                             link, blocks,
                             onBack = { nav.popBackStack() },
-                            onOpenLink = { context.openLink(it) },
+                            onOpenLink = { nav.openPage(context, it, LinkKind.ARTICLE) },
                             onDone = {
                                 viewModel.setDone(id, true)
                                 nav.popBackStack()
@@ -247,7 +260,7 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
                     }
                 }
             }
-            if (route != DETAIL && route != READER && route != IMAGE && route != SETTINGS && route != TASTE) {
+            if (route != DETAIL && route != READER && route != IMAGE && route != BROWSER && route != SETTINGS && route != TASTE) {
                 NavBar(
                     route,
                     onLinks = { nav.switchTo(LINKS) },
@@ -310,6 +323,30 @@ private fun <I> Context.pickFile(picker: ManagedActivityResultLauncher<I, *>, in
         picker.launch(input)
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, "This phone has no app for choosing files", Toast.LENGTH_LONG).show()
+    }
+}
+
+/** Shows a page inside the app, or in another app where that works better. */
+private fun NavHostController.openPage(context: Context, url: String, kind: LinkKind) {
+    val inOtherApp = when (placeToOpen(url, kind)) {
+        OpenPlace.IN_APP -> false
+        OpenPlace.OTHER_APP -> {
+            context.openLink(url)
+            true
+        }
+        OpenPlace.OTHER_APP_IF_INSTALLED -> context.openInItsOwnApp(url)
+    }
+    if (!inOtherApp) navigate("web/${Uri.encode(url)}") { launchSingleTop = true }
+}
+
+/** False when only a browser could show this address. Before Android 11 there is no way to tell. */
+private fun Context.openInItsOwnApp(url: String): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+    return try {
+        startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 }
 

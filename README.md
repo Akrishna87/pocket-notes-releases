@@ -31,7 +31,12 @@ place once, such as Google Drive, and the app updates your backup there every da
 ## Reading offline
 
 The app keeps the text and pictures of your unread articles on your phone, so you can read them without internet. A small
-arrow in the list marks the ones that are ready. Some sites don't allow it, and those articles still open in your browser.
+arrow in the list marks the ones that are ready. Some sites don't allow it, and those articles still open from their website.
+
+## Browser
+
+Articles, recipes and YouTube videos open inside the app. Tap the arrow at the top right to open a page in another app
+instead. Podcasts open in your podcast app, so that they keep playing when the screen is off.
 
 ## Suggestions
 
@@ -77,6 +82,9 @@ Raise `versionCode` and `versionName`, build a signed release, and in one commit
 - `data/Suggestions.kt`: reading those feeds, and the order suggestions are shown in.
 - `data/Updates.kt`: looks for a newer version in `latest.json`.
 - `ui/Theme.kt`: every colour, font, shape and kind style.
+- `ui/BrowserScreen.kt`: the browser. It shows pages as they are, with no added JavaScript interface, no ad blocking and no
+  background play, because YouTube's terms and Google Play's WebView rules depend on that. `placeToOpen` in
+  `data/LinkUrl.kt` decides what opens in it.
 - `ui/`: the screens. `ShareActivity` shows the save sheet over other apps.
 
 Fonts are Newsreader and Instrument Sans, under the SIL Open Font License (see `licenses/`).

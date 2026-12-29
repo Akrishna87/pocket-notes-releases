@@ -1,8 +1,11 @@
 package app.pocketnotes
 
 import app.pocketnotes.data.LinkKind
+import app.pocketnotes.data.OpenPlace
+import app.pocketnotes.data.encryptedAddress
 import app.pocketnotes.data.findUrl
 import app.pocketnotes.data.guessKind
+import app.pocketnotes.data.placeToOpen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -34,5 +37,20 @@ class LinkUrlTest {
         assertEquals(LinkKind.OTHER, guessKind("https://open.spotify.com/track/1"))
         assertEquals(LinkKind.RECIPE, guessKind("https://food.example/recipes/dal"))
         assertEquals(LinkKind.OTHER, guessKind("https://notyoutube.com/x"))
+    }
+
+    @Test fun choosesWhereToOpen() {
+        assertEquals(OpenPlace.IN_APP, placeToOpen("https://youtu.be/abc", LinkKind.VIDEO))
+        assertEquals(OpenPlace.IN_APP, placeToOpen("https://www.youtube.com/watch?v=abc", LinkKind.PODCAST))
+        assertEquals(OpenPlace.IN_APP, placeToOpen("https://example.com/news", LinkKind.ARTICLE))
+        assertEquals(OpenPlace.OTHER_APP, placeToOpen("https://open.spotify.com/episode/1", LinkKind.PODCAST))
+        assertEquals(OpenPlace.OTHER_APP_IF_INSTALLED, placeToOpen("https://www.instagram.com/reel/1", LinkKind.VIDEO))
+        assertEquals(OpenPlace.OTHER_APP_IF_INSTALLED, placeToOpen("https://example.com", LinkKind.OTHER))
+    }
+
+    @Test fun usesTheEncryptedAddress() {
+        assertEquals("https://example.com/a?u=http://b", encryptedAddress("http://example.com/a?u=http://b"))
+        assertEquals("https://example.com/", encryptedAddress("HTTP://example.com/"))
+        assertEquals("https://example.com/", encryptedAddress("https://example.com/"))
     }
 }
