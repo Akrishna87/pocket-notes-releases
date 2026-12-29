@@ -1,5 +1,6 @@
 package app.pocketnotes.data
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
@@ -11,6 +12,7 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Dao
 abstract class LinkDao {
@@ -35,6 +37,22 @@ abstract class LinkDao {
 
     @Query("DELETE FROM links WHERE id = :id")
     abstract suspend fun delete(id: Long)
+
+    @Query("SELECT MIN(remindAt) FROM links")
+    protected abstract fun earliestReminder(): Flow<Long?>
+
+    /** Emits again only when the time changes, not on every edit. */
+    fun nextReminder(): Flow<Long?> = earliestReminder().distinctUntilChanged()
+
+    @Query("SELECT * FROM links WHERE remindAt <= :now ORDER BY remindAt")
+    protected abstract suspend fun dueReminders(now: Long): List<SavedLink>
+
+    @Query("UPDATE links SET remindAt = NULL WHERE remindAt <= :now")
+    protected abstract suspend fun clearReminders(now: Long)
+
+    /** In one transaction, so that no reminder is shown twice. */
+    @Transaction
+    open suspend fun takeDueReminders(now: Long): List<SavedLink> = dueReminders(now).also { clearReminders(now) }
 
     /** Reads and writes in one transaction, so a preview that arrives mid-edit cannot undo the edit. */
     @Transaction
@@ -117,7 +135,7 @@ class Converters {
         if (text.isEmpty()) emptySet() else text.split(",").mapTo(mutableSetOf(), String::toInt)
 }
 
-@Database(entities = [SavedLink::class, LinkCollection::class], version = 1)
+@Database(entities = [SavedLink::class, LinkCollection::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
 @TypeConverters(Converters::class)
 abstract class LinkDatabase : RoomDatabase() {
     abstract fun links(): LinkDao

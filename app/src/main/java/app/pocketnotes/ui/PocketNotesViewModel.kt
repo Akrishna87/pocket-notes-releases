@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import app.pocketnotes.PocketNotesApp
+import app.pocketnotes.data.AutoBackup
 import app.pocketnotes.data.BackupFiles
 import app.pocketnotes.data.LinkKind
 import app.pocketnotes.data.LinkRepository
@@ -43,7 +44,7 @@ fun List<SavedLink>.matching(query: String, kind: LinkKind?): List<SavedLink> {
     }
 }
 
-class PocketNotesViewModel(private val repository: LinkRepository, private val backupFiles: BackupFiles, private val updates: UpdateChecker) : ViewModel() {
+class PocketNotesViewModel(private val repository: LinkRepository, private val backupFiles: BackupFiles, private val autoBackup: AutoBackup, private val updates: UpdateChecker) : ViewModel() {
     val library: StateFlow<Library> = combine(repository.links, repository.collections) { links, collections -> Library(links, collections, loaded = true) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Library())
 
@@ -52,12 +53,26 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val b
     fun setKind(id: Long, kind: LinkKind) = run { repository.setKind(id, kind) }
     fun setTitle(id: Long, title: String) = run { repository.setTitle(id, title) }
     fun setNote(id: Long, note: String) = run { repository.setNote(id, note) }
+    fun setReminder(id: Long, at: Long?) = run { repository.setReminder(id, at) }
     fun toggleIngredient(id: Long, position: Int) = run { repository.toggleIngredient(id, position) }
     fun retryPreview(id: Long) = run { repository.retryPreview(id) }
     fun restore(link: SavedLink) = run { repository.restore(link) }
     fun deleteCollection(id: Long) = run { repository.deleteCollection(id) }
     fun saveCollection(collection: LinkCollection, onSaved: (Long) -> Unit = {}) = run { onSaved(repository.saveCollection(collection)) }
     fun delete(id: Long, onDeleted: (SavedLink) -> Unit) = run { repository.delete(id)?.let(onDeleted) }
+
+    private val _linkToOpen = MutableStateFlow<Long?>(null)
+
+    /** The link of a tapped reminder, until it is on screen. */
+    val linkToOpen = _linkToOpen.asStateFlow()
+
+    fun openLink(id: Long) {
+        _linkToOpen.value = id
+    }
+
+    fun linkOpened() {
+        _linkToOpen.value = null
+    }
 
     private val _updateStatus = MutableStateFlow<UpdateStatus?>(null)
     private val updateNoticeHidden = MutableStateFlow(false)
@@ -100,6 +115,21 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val b
         }
     }
 
+    val autoBackupState = autoBackup.state
+
+    fun turnOnAutoBackup(place: Uri) = run {
+        _backupMessage.value = try {
+            "Automatic backup is on. Backed up ${countLinks(autoBackup.turnOn(place))}."
+        } catch (_: IOException) {
+            "The app can't back up to that place. Try another."
+        }
+    }
+
+    fun turnOffAutoBackup() = run {
+        autoBackup.turnOff()
+        _backupMessage.value = "Automatic backup is off. Your last backup file is still there."
+    }
+
     fun restoreBackup(from: Uri) = run {
         _backupMessage.value = try {
             restoredMessage(backupFiles.restore(from))
@@ -120,7 +150,7 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val b
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as PocketNotesApp
-                PocketNotesViewModel(app.repository, app.backupFiles, app.updateChecker)
+                PocketNotesViewModel(app.repository, app.backupFiles, app.autoBackup, app.updateChecker)
             }
         }
     }

@@ -3,6 +3,7 @@ package app.pocketnotes.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -95,6 +96,15 @@ object Type {
     val nav = text(Sans, 13, FontWeight.Medium, 1.3f)
 }
 
+/** The date and time pickers take their text styles from here. Everything else uses [Type]. */
+private val PickerType = Typography().run {
+    copy(
+        displayLarge = displayLarge.copy(fontFamily = Sans), displayMedium = displayMedium.copy(fontFamily = Sans),
+        headlineLarge = Type.sheet, titleMedium = titleMedium.copy(fontFamily = Sans), titleSmall = titleSmall.copy(fontFamily = Sans),
+        bodyLarge = bodyLarge.copy(fontFamily = Sans), labelLarge = labelLarge.copy(fontFamily = Sans), labelMedium = labelMedium.copy(fontFamily = Sans),
+    )
+}
+
 object Shapes {
     val photo = RoundedCornerShape(6.dp)
     val control = RoundedCornerShape(8.dp)
@@ -136,8 +146,13 @@ fun PocketNotesTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable
         background = colors.background, onBackground = colors.ink,
         surface = colors.background, onSurface = colors.ink, onSurfaceVariant = colors.sub,
         surfaceContainerHigh = colors.sheet,
+        // The rest is for the date and time pickers.
+        surfaceContainer = colors.sheet, surfaceContainerHighest = colors.surface, outline = colors.edge, outlineVariant = colors.line,
+        primaryContainer = colors.line, onPrimaryContainer = colors.ink,
+        secondaryContainer = colors.ink, onSecondaryContainer = colors.background,
+        tertiaryContainer = colors.ink, onTertiaryContainer = colors.background,
     )
     CompositionLocalProvider(LocalColors provides colors) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = PickerType, content = content)
     }
 }

@@ -83,7 +83,8 @@ fun MetaLine(link: SavedLink, modifier: Modifier = Modifier) {
     val sub = AppTheme.colors.sub
     Row(modifier, Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
         Icon(link.kind.style.icon, link.kind.style.name, Modifier.size(15.dp), tint = sub)
-        Text(link.meta(), style = Type.meta, color = sub)
+        Text(link.meta(), Modifier.weight(1f, fill = false), style = Type.meta, color = sub)
+        if (link.remindAt != null) Icon(Icons.Bell, "Has a reminder", Modifier.size(15.dp), tint = sub)
     }
 }
 

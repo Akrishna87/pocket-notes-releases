@@ -31,6 +31,7 @@ data class Draft(
     val alreadySaved: Boolean = false,
     val collectionId: Long? = null,
     val note: String = "",
+    val remindAt: Long? = null,
     val saving: Boolean = false,
 ) {
     val canSave get() = url != null && !alreadySaved && !saving
@@ -65,6 +66,8 @@ class SaveViewModel(
 
     fun setNote(note: String) = _draft.update { it.copy(note = note) }
 
+    fun setReminder(at: Long?) = _draft.update { it.copy(remindAt = at) }
+
     fun createCollection(collection: LinkCollection) {
         viewModelScope.launch { setCollection(repository.saveCollection(collection)) }
     }
@@ -76,7 +79,7 @@ class SaveViewModel(
         _draft.update { it.copy(saving = true) }
         lookup?.cancel()
         viewModelScope.launch {
-            repository.save(NewLink(draft.url!!, draft.sharedTitle, draft.preview, draft.collectionId, draft.note))
+            repository.save(NewLink(draft.url!!, draft.sharedTitle, draft.preview, draft.collectionId, draft.note, draft.remindAt))
             onSaved(collections.value.find { it.id == draft.collectionId }?.name)
         }
     }

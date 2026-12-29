@@ -43,6 +43,7 @@ private fun linkToJson(link: SavedLink) = JSONObject() // Null values are left o
     .put("previewState", link.previewState.name)
     .put("titleEdited", link.titleEdited)
     .put("kindEdited", link.kindEdited)
+    .put("remindAt", link.remindAt)
 
 fun parseBackup(text: String): Backup = try {
     val json = JSONObject(text)
@@ -79,6 +80,7 @@ private fun linkFromJson(json: JSONObject): SavedLink? {
         previewState = PreviewState.entries.find { it.name == json.optString("previewState") } ?: PreviewState.PENDING,
         titleEdited = json.optBoolean("titleEdited"),
         kindEdited = json.optBoolean("kindEdited"),
+        remindAt = if (json.isNull("remindAt")) null else json.getLong("remindAt"),
     )
 }
 

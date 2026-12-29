@@ -15,8 +15,9 @@ class BackupFiles(
     private val requestPreview: (Long) -> Unit,
 ) {
     /** Returns how many links the file holds. */
-    suspend fun backUp(to: Uri): Int = withContext(Dispatchers.IO) {
+    suspend fun backUp(to: Uri, skipIfEmpty: Boolean = false): Int = withContext(Dispatchers.IO) {
         val backup = dao.read()
+        if (skipIfEmpty && backup.links.isEmpty()) return@withContext 0
         reachingFile {
             // "wt" empties the file first, so replacing a longer backup leaves nothing of it behind.
             val stream = resolver.openOutputStream(to, "wt") ?: throw IOException("No access to the file")
@@ -31,7 +32,10 @@ class BackupFiles(
             val stream = resolver.openInputStream(from) ?: throw IOException("No access to the file")
             stream.use { it.readLimited() }
         }
-        val added = dao.merge(parseBackup(text))
+        val backup = parseBackup(text)
+        val now = System.currentTimeMillis()
+        // Reminders that passed since the backup would all go off at once.
+        val added = dao.merge(backup.copy(links = backup.links.map { if ((it.remindAt ?: now) < now) it.copy(remindAt = null) else it }))
         added.links.filter { it.previewState == PreviewState.PENDING }.forEach { requestPreview(it.id) }
         RestoreResult(added.links.size, added.alreadyHere)
     }

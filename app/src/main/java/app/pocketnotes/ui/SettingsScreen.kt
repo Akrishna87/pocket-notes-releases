@@ -16,20 +16,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.pocketnotes.data.AppUpdate
+import app.pocketnotes.data.AutoBackupState
 import app.pocketnotes.data.UpdateStatus
 
 @Composable
 fun SettingsScreen(
     version: String,
     updateStatus: UpdateStatus?,
+    autoBackup: AutoBackupState,
     canBackUp: Boolean,
     onBack: () -> Unit,
     onBackUp: () -> Unit,
     onRestore: () -> Unit,
+    onAutoBackup: () -> Unit,
+    onAutoBackupOff: () -> Unit,
     onUpdate: (AppUpdate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -48,7 +53,10 @@ fun SettingsScreen(
                 "Keep it somewhere safe, such as Google Drive.",
             Modifier.padding(top = 8.dp), style = Type.body, color = colors.sub,
         )
-        BigButton("Save a backup", onBackUp, Modifier.fillMaxWidth().padding(top = 18.dp), enabled = canBackUp)
+        AutoBackupSection(autoBackup, canBackUp, onAutoBackup, onAutoBackupOff)
+
+        HorizontalDivider(Modifier.padding(vertical = 26.dp), color = colors.line)
+        BigButton("Save a backup now", onBackUp, Modifier.fillMaxWidth(), enabled = canBackUp, quiet = true)
         BigButton("Restore a backup", onRestore, Modifier.fillMaxWidth().padding(top = 10.dp), quiet = true)
         Text("Restoring adds what's missing. Links you already have stay as they are.", Modifier.padding(top = 12.dp), style = Type.meta, color = colors.sub)
 
@@ -65,6 +73,29 @@ fun SettingsScreen(
                 BigButton("Download update", { onUpdate(updateStatus.update) }, Modifier.fillMaxWidth().padding(top = 18.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun AutoBackupSection(state: AutoBackupState, canBackUp: Boolean, onChoosePlace: () -> Unit, onTurnOff: () -> Unit) {
+    val colors = AppTheme.colors
+    if (!state.isOn) {
+        BigButton("Back up automatically", onChoosePlace, Modifier.fillMaxWidth().padding(top = 18.dp), enabled = canBackUp)
+        Text("Choose a place once. The app then updates your backup there every day.", Modifier.padding(top = 12.dp), style = Type.meta, color = colors.sub)
+        return
+    }
+    val last = state.lastBackupAt?.let { dayAndTime(LocalContext.current, it) }
+    Text(if (state.failed) "Automatic backup has stopped" else "Automatic backup is on", Modifier.padding(top = 18.dp), style = Type.section, color = colors.ink)
+    Text(
+        listOfNotNull(
+            if (state.failed) "The app can't reach your backup file any more. Choose a new place." else "Your backup is updated every day.",
+            last?.let { "Last backup: $it." },
+        ).joinToString(" "),
+        Modifier.padding(top = 4.dp, bottom = 14.dp), style = Type.body, color = colors.sub,
+    )
+    ChipFlow {
+        Chip(if (state.failed) "Choose a new place" else "Change place", state.failed, onChoosePlace)
+        Chip("Turn off", false, onTurnOff)
     }
 }
 

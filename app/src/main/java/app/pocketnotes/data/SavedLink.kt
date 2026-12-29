@@ -38,6 +38,8 @@ data class SavedLink(
     /** Set once the person edits these, so that a refreshed preview never overwrites them. */
     val titleEdited: Boolean = false,
     val kindEdited: Boolean = false,
+    /** When to remind about this link. Cleared once the reminder has been shown. */
+    val remindAt: Long? = null,
 )
 
 fun SavedLink.withPreview(preview: LinkPreview): SavedLink = copy(

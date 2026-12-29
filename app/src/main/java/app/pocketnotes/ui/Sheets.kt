@@ -63,7 +63,7 @@ fun SaveSheet(viewModel: SaveViewModel, onDismiss: () -> Unit, onSaved: (String?
         } else {
             SaveForm(
                 draft, collections,
-                onText = viewModel::setText, onCollection = viewModel::setCollection, onNote = viewModel::setNote,
+                onText = viewModel::setText, onCollection = viewModel::setCollection, onNote = viewModel::setNote, onReminder = viewModel::setReminder,
                 onNewCollection = { namingCollection = true }, onSave = { viewModel.save(onSaved) },
             )
         }
@@ -80,6 +80,7 @@ fun SaveForm(
     onText: (String) -> Unit,
     onCollection: (Long?) -> Unit,
     onNote: (String) -> Unit,
+    onReminder: (Long?) -> Unit,
     onNewCollection: () -> Unit,
     onSave: () -> Unit,
 ) {
@@ -115,6 +116,8 @@ fun SaveForm(
             placeholder = "Add a note (optional)",
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
+        Text("Remind me", Modifier.padding(top = 24.dp, bottom = 10.dp), style = Type.section, color = colors.ink)
+        ReminderPicker(draft.remindAt, onReminder)
         BigButton(
             if (draft.alreadySaved) "Already saved" else "Save link",
             onSave, Modifier.fillMaxWidth().padding(top = 18.dp), enabled = draft.canSave,

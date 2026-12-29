@@ -47,7 +47,7 @@ import app.pocketnotes.data.LinkKind
 import app.pocketnotes.data.SavedLink
 
 @Composable
-fun LinksScreen(library: Library, onOpen: (Long) -> Unit, onSettings: () -> Unit, update: AppUpdate?, onUpdate: (AppUpdate) -> Unit, onUpdateLater: () -> Unit, modifier: Modifier = Modifier) {
+fun LinksScreen(library: Library, onOpen: (Long) -> Unit, onSettings: () -> Unit, update: AppUpdate?, onUpdate: (AppUpdate) -> Unit, onUpdateLater: () -> Unit, backupFailed: Boolean, modifier: Modifier = Modifier) {
     val colors = AppTheme.colors
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf<LinkKind?>(null) }
@@ -62,7 +62,15 @@ fun LinksScreen(library: Library, onOpen: (Long) -> Unit, onSettings: () -> Unit
                     Text("Pocket Notes", Modifier.weight(1f).semantics { heading() }, style = Type.screen, color = colors.ink)
                     RoundIconButton(Icons.Settings, "Settings", onSettings, Modifier.offset(11.dp), Color.Transparent, colors.ink)
                 }
-                if (update != null) UpdateNotice(update, { onUpdate(update) }, onUpdateLater)
+                if (update != null) {
+                    Notice("Version ${update.version} is available", "Your saved links stay when you update.") {
+                        Chip("Download", true, { onUpdate(update) })
+                        Chip("Later", false, onUpdateLater)
+                    }
+                }
+                if (backupFailed) {
+                    Notice("Automatic backup has stopped", "The app can't reach your backup file any more.") { Chip("Choose a new place", true, onSettings) }
+                }
                 Field(
                     query, { query = it }, "Search your links", Modifier.fillMaxWidth().padding(top = 18.dp),
                     placeholder = "Search", filled = true,
@@ -86,15 +94,12 @@ fun LinksScreen(library: Library, onOpen: (Long) -> Unit, onSettings: () -> Unit
 }
 
 @Composable
-private fun UpdateNotice(update: AppUpdate, onUpdate: () -> Unit, onLater: () -> Unit) {
+private fun Notice(title: String, body: String, actions: @Composable () -> Unit) {
     val colors = AppTheme.colors
     Column(Modifier.padding(top = 18.dp).fillMaxWidth().border(1.dp, colors.edge, Shapes.control).padding(16.dp)) {
-        Text("Version ${update.version} is available", style = Type.section, color = colors.ink)
-        Text("Your saved links stay when you update.", Modifier.padding(top = 4.dp), style = Type.meta, color = colors.sub)
-        Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp)) {
-            Chip("Download", true, onUpdate)
-            Chip("Later", false, onLater)
-        }
+        Text(title, style = Type.section, color = colors.ink)
+        Text(body, Modifier.padding(top = 4.dp), style = Type.meta, color = colors.sub)
+        Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp)) { actions() }
     }
 }
 

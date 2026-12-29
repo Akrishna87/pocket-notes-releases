@@ -62,6 +62,7 @@ class DetailActions(
     val setTitle: (String) -> Unit,
     val setNote: (String) -> Unit,
     val setKind: (LinkKind) -> Unit,
+    val setReminder: (Long?) -> Unit,
     val setCollection: (Long?) -> Unit,
     val newCollection: () -> Unit,
     val toggleIngredient: (Int) -> Unit,
@@ -96,6 +97,8 @@ fun DetailScreen(link: SavedLink, collections: List<LinkCollection>, actions: De
                 link.description?.let { Text(it, Modifier.padding(top = 18.dp), style = Type.about, color = colors.ink) }
                 if (link.ingredients.isNotEmpty()) Ingredients(link, actions.toggleIngredient)
 
+                Section("Remind me")
+                ReminderPicker(link.remindAt, actions.setReminder)
                 Section("Your note")
                 val (note, setNote) = draftOf(link.note, actions.setNote)
                 Field(

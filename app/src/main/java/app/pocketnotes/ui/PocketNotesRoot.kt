@@ -87,12 +87,24 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
     val backupMessage by viewModel.backupMessage.collectAsStateWithLifecycle()
     val chooseBackupPlace = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_TYPE)) { it?.let(viewModel::backUp) }
     val chooseBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(viewModel::restoreBackup) }
+    val autoBackup by viewModel.autoBackupState.collectAsStateWithLifecycle()
+    val chooseAutoBackupPlace = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_TYPE)) { it?.let(viewModel::turnOnAutoBackup) }
+    val linkToOpen by viewModel.linkToOpen.collectAsStateWithLifecycle()
     // Every file type, because some storage apps do not label a backup as JSON and would grey it out.
     val restoreBackup = { context.pickFile(chooseBackup, arrayOf("*/*")) }
 
     LifecycleResumeEffect(Unit) {
         viewModel.checkForUpdate()
         onPauseOrDispose {}
+    }
+    LaunchedEffect(linkToOpen) {
+        linkToOpen?.let { id ->
+            saving = false
+            editingCollection = null
+            val shown = nav.currentBackStackEntry?.takeIf { it.destination.route == DETAIL }?.arguments?.getLong("id")
+            if (shown != id) nav.navigate("link/$id")
+            viewModel.linkOpened()
+        }
     }
     LaunchedEffect(backupMessage) {
         backupMessage?.let {
@@ -106,15 +118,18 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
             NavHost(nav, startDestination = LINKS, modifier = Modifier.weight(1f)) {
                 composable(LINKS) { 
                     LinksScreen(library, onOpen = { nav.navigate("link/$it") }, onSettings = { nav.navigate(SETTINGS) { launchSingleTop = true } },
-                        update = updateNotice, onUpdate = { context.openLink(it.downloadUrl) }, onUpdateLater = viewModel::hideUpdateNotice)
+                        update = updateNotice, onUpdate = { context.openLink(it.downloadUrl) }, onUpdateLater = viewModel::hideUpdateNotice,
+                        backupFailed = autoBackup.failed)
                 }
                 composable(SETTINGS) {
                     SettingsScreen(
-                        BuildConfig.VERSION_NAME, updateStatus,
+                        BuildConfig.VERSION_NAME, updateStatus, autoBackup,
                         canBackUp = library.links.isNotEmpty() || library.collections.isNotEmpty(),
                         onBack = { nav.popBackStack() },
                         onBackUp = { context.pickFile(chooseBackupPlace, "pocket-notes-${LocalDate.now()}.json") },
                         onRestore = restoreBackup,
+                        onAutoBackup = { context.pickFile(chooseAutoBackupPlace, "pocket-notes-automatic-backup.json") },
+                        onAutoBackupOff = viewModel::turnOffAutoBackup,
                         onUpdate = { context.openLink(it.downloadUrl) },
                     )
                 }
@@ -155,6 +170,7 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
                                 setTitle = { viewModel.setTitle(link.id, it) },
                                 setNote = { viewModel.setNote(link.id, it) },
                                 setKind = { viewModel.setKind(link.id, it) },
+                                setReminder = { viewModel.setReminder(link.id, it) },
                                 setCollection = { viewModel.setCollection(link.id, it) },
                                 newCollection = { linkForNewCollection = link.id; editingCollection = NEW_POCKET },
                                 toggleIngredient = { viewModel.toggleIngredient(link.id, it) },

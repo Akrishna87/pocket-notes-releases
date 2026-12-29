@@ -11,6 +11,7 @@ data class NewLink(
     val preview: LinkPreview? = null,
     val collectionId: Long? = null,
     val note: String = "",
+    val remindAt: Long? = null,
 )
 
 class LinkRepository(
@@ -38,6 +39,7 @@ class LinkRepository(
             collectionId = new.collectionId,
             note = new.note.trim(),
             savedAt = now(),
+            remindAt = new.remindAt,
         )
         val id = dao.insert(new.preview?.let(basic::withPreview) ?: basic)
         if (id == -1L) return SaveResult(checkNotNull(dao.findByUrl(new.url)).id, alreadySaved = true)
@@ -45,7 +47,10 @@ class LinkRepository(
         return SaveResult(id, alreadySaved = false)
     }
 
-    suspend fun setDone(id: Long, done: Boolean) = dao.edit(id) { it.copy(isDone = done) }
+    /** Something finished needs no reminder. */
+    suspend fun setDone(id: Long, done: Boolean) = dao.edit(id) { it.copy(isDone = done, remindAt = if (done) null else it.remindAt) }
+
+    suspend fun setReminder(id: Long, at: Long?) = dao.edit(id) { it.copy(remindAt = at) }
 
     suspend fun setCollection(id: Long, collectionId: Long?) = dao.edit(id) { it.copy(collectionId = collectionId) }
 
