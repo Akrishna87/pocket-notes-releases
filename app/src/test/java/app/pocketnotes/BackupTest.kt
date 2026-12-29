@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.room.Room
 import app.pocketnotes.data.Backup
 import app.pocketnotes.data.BackupFiles
+import app.pocketnotes.data.ImageStore
 import app.pocketnotes.data.LinkCollection
 import app.pocketnotes.data.LinkDatabase
 import app.pocketnotes.data.LinkKind
@@ -39,13 +40,14 @@ class BackupTest {
         val database = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), LinkDatabase::class.java).build()
         val requested = mutableListOf<Long>()
         val repository = LinkRepository(database.links(), database.collections(), requestPreview = {})
-        val files = BackupFiles(RuntimeEnvironment.getApplication().contentResolver, database.backup()) { requested += it }
+        val images = ImageStore(RuntimeEnvironment.getApplication().contentResolver, folder.newFolder())
+        val files = BackupFiles(RuntimeEnvironment.getApplication().contentResolver, database.backup(), images) { requested += it }
         suspend fun links() = repository.links.first()
         suspend fun collections() = repository.collections.first()
     }
 
-    private val old = Phone()
-    private val new = Phone()
+    private val old by lazy { Phone() }
+    private val new by lazy { Phone() }
 
     @After fun close() {
         old.database.close()

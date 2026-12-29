@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-enum class LinkKind { ARTICLE, PODCAST, RECIPE, VIDEO, OTHER }
+enum class LinkKind { ARTICLE, PODCAST, RECIPE, VIDEO, IMAGE, OTHER }
 
 @Entity(tableName = "collections")
 data class LinkCollection(
@@ -17,6 +17,7 @@ enum class PreviewState { PENDING, READY, FAILED }
 @Entity(tableName = "links", indices = [Index("url", unique = true)])
 data class SavedLink(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** The web address, or the key of an image in [ImageStore]. */
     val url: String,
     val title: String,
     val description: String? = null,

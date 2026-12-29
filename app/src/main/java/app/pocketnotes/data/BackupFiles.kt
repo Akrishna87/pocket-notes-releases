@@ -4,14 +4,25 @@ import android.content.ContentResolver
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import java.io.BufferedInputStream
+import java.io.EOFException
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipException
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
-/** Writes and reads backups at places the person picked, such as Downloads or Google Drive. */
+/**
+ * Writes and reads backups at places the person picked, such as Downloads or Google Drive. A backup is plain JSON, or,
+ * once images are saved, a zip file with that JSON first and then the images.
+ */
 class BackupFiles(
     private val resolver: ContentResolver,
     private val dao: BackupDao,
+    private val images: ImageStore,
     private val requestPreview: (Long) -> Unit,
 ) {
     /** Returns how many links the file holds. */
@@ -21,35 +32,85 @@ class BackupFiles(
         reachingFile {
             // "wt" empties the file first, so replacing a longer backup leaves nothing of it behind.
             val stream = resolver.openOutputStream(to, "wt") ?: throw IOException("No access to the file")
-            stream.use { it.write(backup.toJson().toByteArray()) }
+            stream.use { out ->
+                val saved = backup.links.filter { it.isImage }.map { images.file(it.url) }.filter { it.exists() }
+                if (saved.isEmpty()) out.write(backup.toJson().toByteArray()) else writeZip(ZipOutputStream(out.buffered()), backup, saved)
+            }
         }
         backup.links.size
     }
 
     /** Throws [UnreadableBackupException] when the file is something else. Nothing is changed then. */
     suspend fun restore(from: Uri): RestoreResult = withContext(Dispatchers.IO) {
-        val text = reachingFile {
-            val stream = resolver.openInputStream(from) ?: throw IOException("No access to the file")
-            stream.use { it.readLimited() }
+        val drafts = mutableMapOf<String, File>()
+        try {
+            val backup = reachingFile {
+                val stream = resolver.openInputStream(from) ?: throw IOException("No access to the file")
+                stream.use { read(BufferedInputStream(it), drafts) }
+            }
+            // First, so that a restored image always has its file. A full phone stops the restore here.
+            drafts.forEach { (key, draft) -> images.put(key, draft.readBytes()) }
+            merge(backup)
+        } finally {
+            drafts.values.forEach { it.delete() }
         }
-        val backup = parseBackup(text)
+    }
+
+    private suspend fun merge(backup: Backup): RestoreResult {
         val now = System.currentTimeMillis()
         // Reminders that passed since the backup would all go off at once.
         val added = dao.merge(backup.copy(links = backup.links.map { if ((it.remindAt ?: now) < now) it.copy(remindAt = null) else it }))
         added.links.filter { it.previewState == PreviewState.PENDING }.forEach { requestPreview(it.id) }
-        RestoreResult(added.links.size, added.alreadyHere)
+        return RestoreResult(added.links.size, added.alreadyHere)
     }
 
-    /** Someone may pick a film by mistake, so stop long before it fills the memory. */
-    private fun InputStream.readLimited(): String {
-        val bytes = ByteArrayOutputStream()
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val count = read(buffer)
-            if (count < 0) return bytes.toString("UTF-8")
-            bytes.write(buffer, 0, count)
-            if (bytes.size() > MAX_BYTES) throw UnreadableBackupException()
+    private fun writeZip(zip: ZipOutputStream, backup: Backup, saved: List<File>) {
+        zip.putNextEntry(ZipEntry(LINKS))
+        zip.write(backup.toJson().toByteArray())
+        zip.setLevel(Deflater.NO_COMPRESSION) // Images are compressed already.
+        saved.forEach { file ->
+            zip.putNextEntry(ZipEntry(IMAGES + file.name))
+            file.inputStream().use { it.copyTo(zip) }
         }
+        zip.putNextEntry(ZipEntry(END))
+        zip.finish()
+        zip.flush()
+    }
+
+    private fun read(stream: BufferedInputStream, drafts: MutableMap<String, File>): Backup {
+        stream.mark(2)
+        val isZip = stream.read() == 'P'.code && stream.read() == 'K'.code
+        stream.reset()
+        if (!isZip) return parseBackup(stream.text())
+        try {
+            val zip = ZipInputStream(stream)
+            if (zip.nextEntry?.name != LINKS) throw UnreadableBackupException()
+            val backup = parseBackup(zip.text())
+            val wanted = backup.links.filter { it.isImage }.mapTo(mutableSetOf()) { it.url }
+            while (true) {
+                // Reading does not fail when a file was cut off between two entries.
+                val name = zip.nextEntry?.name ?: throw UnreadableBackupException()
+                if (name == END) return backup
+                val key = "image:" + name.removePrefix(IMAGES)
+                if (!wanted.remove(key) || images.file(key).exists()) continue
+                val draft = File.createTempFile("restore", null)
+                drafts[key] = draft
+                draft.writeBytes(zip.readLimited(ImageStore.MAX_BYTES))
+            }
+        } catch (_: ZipException) {
+            throw UnreadableBackupException()
+        } catch (_: EOFException) {
+            throw UnreadableBackupException() // Only part of the file is here.
+        }
+    }
+
+    private fun InputStream.text(): String {
+        val limited = try {
+            readLimited(MAX_BYTES)
+        } catch (_: TooLargeException) {
+            throw UnreadableBackupException()
+        }
+        return limited.decodeToString()
     }
 
     /** Storage apps also report trouble with these two exceptions. */
@@ -63,5 +124,8 @@ class BackupFiles(
 
     private companion object {
         const val MAX_BYTES = 32 * 1024 * 1024
+        const val LINKS = "pocket-notes.json"
+        const val IMAGES = "images/"
+        const val END = "end"
     }
 }

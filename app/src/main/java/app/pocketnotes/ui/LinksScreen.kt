@@ -72,17 +72,17 @@ fun LinksScreen(library: Library, onOpen: (Long) -> Unit, onSettings: () -> Unit
                     Notice("Automatic backup has stopped", "The app can't reach your backup file any more.") { Chip("Choose a new place", true, onSettings) }
                 }
                 Field(
-                    query, { query = it }, "Search your links", Modifier.fillMaxWidth().padding(top = 18.dp),
+                    query, { query = it }, "Search what you saved", Modifier.fillMaxWidth().padding(top = 18.dp),
                     placeholder = "Search", filled = true,
                     leading = { Icon(Icons.Search, null, Modifier.size(19.dp), tint = colors.ink) },
                 )
-                KindTabs(kind, showOther = library.links.any { it.kind == LinkKind.OTHER }) { kind = it }
+                KindTabs(kind, present = remember(library.links) { library.links.mapTo(mutableSetOf()) { it.kind } }) { kind = it }
             }
         }
         if (shown.isEmpty() && library.loaded) {
             item(key = "empty") {
                 if (library.links.isEmpty()) {
-                    EmptyState("Nothing saved yet", "Tap Save, or share a link here from any app. If you have a backup, restore it in Settings.")
+                    EmptyState("Nothing saved yet", "Tap Save, or share a link or image here from any app. If you have a backup, restore it in Settings.")
                 } else {
                     EmptyState("Nothing here yet", "Try another word, or save a link.")
                 }
@@ -103,10 +103,10 @@ private fun Notice(title: String, body: String, actions: @Composable () -> Unit)
     }
 }
 
-/** "Other" appears only once there is something in it. */
+/** "Images" and "Other" appear only once there is something in them. */
 @Composable
-private fun KindTabs(selected: LinkKind?, showOther: Boolean, onSelect: (LinkKind?) -> Unit) {
-    val kinds = LinkKind.entries.filter { it != LinkKind.OTHER || showOther || selected == LinkKind.OTHER }
+private fun KindTabs(selected: LinkKind?, present: Set<LinkKind>, onSelect: (LinkKind?) -> Unit) {
+    val kinds = LinkKind.entries.filter { (it != LinkKind.OTHER && it != LinkKind.IMAGE) || it in present || it == selected }
     Column(Modifier.padding(top = 8.dp)) {
         BoxWithConstraints {
             Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth), Arrangement.SpaceBetween) {

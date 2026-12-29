@@ -1,6 +1,7 @@
 package app.pocketnotes.ui
 
 import android.app.Activity
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -45,18 +47,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.pocketnotes.data.ImageStore
 import app.pocketnotes.data.LinkCollection
 import app.pocketnotes.data.SavedLink
+import app.pocketnotes.data.isImage
+import app.pocketnotes.data.isImageKey
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 
-/** The page's own picture. It takes no space when there is none, or when it cannot be loaded. */
+/** Where to load a picture from: the web, or the app's own copy of a saved image. */
+fun imageSource(context: Context, url: String): Any = if (isImageKey(url)) ImageStore.fileIn(ImageStore.folder(context), url) else url
+
+/** The page's own picture, or a saved image. It takes no space when there is none, or when it cannot be loaded. */
 @Composable
 fun Photo(url: String?, modifier: Modifier = Modifier, shape: Shape = Shapes.photo) {
     var failed by remember(url) { mutableStateOf(false) }
     if (url == null || failed) return
     AsyncImage(
-        model = url,
+        model = imageSource(LocalContext.current, url),
         contentDescription = null,
         contentScale = ContentScale.Crop,
         onState = { if (it is AsyncImagePainter.State.Error) failed = true },
@@ -77,6 +85,10 @@ fun formatMinutes(minutes: Int): String = when {
 }
 
 fun countLinks(count: Int) = if (count == 1) "1 link" else "$count links"
+
+fun countItems(count: Int) = if (count == 1) "1 item" else "$count items"
+
+fun count(links: List<SavedLink>) = if (links.any { it.isImage }) countItems(links.size) else countLinks(links.size)
 
 @Composable
 fun MetaLine(link: SavedLink, offline: Boolean, modifier: Modifier = Modifier) {

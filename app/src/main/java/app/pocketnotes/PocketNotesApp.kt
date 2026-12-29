@@ -5,6 +5,7 @@ import androidx.room.Room
 import app.pocketnotes.data.ArticleWorker
 import app.pocketnotes.data.AutoBackup
 import app.pocketnotes.data.BackupFiles
+import app.pocketnotes.data.ImageStore
 import app.pocketnotes.data.LinkDatabase
 import app.pocketnotes.data.LinkRepository
 import app.pocketnotes.data.OfflineArticles
@@ -13,9 +14,11 @@ import app.pocketnotes.data.PreviewWorker
 import app.pocketnotes.data.Reminders
 import app.pocketnotes.data.SuggestionStore
 import app.pocketnotes.data.UpdateChecker
+import app.pocketnotes.data.isImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
@@ -39,7 +42,9 @@ class PocketNotesApp : Application() {
 
     val repository by lazy { LinkRepository(linkDao, database.collections(), requestPreview = { PreviewWorker.enqueue(this, it) }) }
 
-    val backupFiles by lazy { BackupFiles(contentResolver, database.backup(), requestPreview = { PreviewWorker.enqueue(this, it) }) }
+    val images by lazy { ImageStore(contentResolver, ImageStore.folder(this)) }
+
+    val backupFiles by lazy { BackupFiles(contentResolver, database.backup(), images, requestPreview = { PreviewWorker.enqueue(this, it) }) }
 
     val autoBackup by lazy { AutoBackup(this, backupFiles) }
 
@@ -51,6 +56,7 @@ class PocketNotesApp : Application() {
         super.onCreate()
         scope.launch { reminders.keepArmed() }
         scope.launch { offlineArticles.keepSaved(repository.links) }
+        scope.launch { images.tidy(repository.links.first().filter { it.isImage }.mapTo(mutableSetOf()) { it.url }) }
         scope.launch { autoBackup.checkAtStart() }
     }
 }

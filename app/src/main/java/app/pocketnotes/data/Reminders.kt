@@ -76,7 +76,7 @@ private val LinkKind.reminderTitle get() = when (this) {
     LinkKind.PODCAST -> "Reminder to listen"
     LinkKind.RECIPE -> "Reminder to cook"
     LinkKind.VIDEO -> "Reminder to watch"
-    LinkKind.OTHER -> "Reminder"
+    LinkKind.IMAGE, LinkKind.OTHER -> "Reminder"
 }
 
 /** Also runs after a restart or an update, because a restart clears alarms. */

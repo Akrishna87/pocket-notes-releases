@@ -2,6 +2,7 @@ package app.pocketnotes.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,11 +42,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.pocketnotes.data.LinkCollection
@@ -53,6 +57,9 @@ import app.pocketnotes.data.LinkKind
 import app.pocketnotes.data.OfflineState
 import app.pocketnotes.data.PreviewState
 import app.pocketnotes.data.SavedLink
+import app.pocketnotes.data.isImage
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import kotlinx.coroutines.delay
 
 class DetailActions(
@@ -77,7 +84,7 @@ fun DetailScreen(link: SavedLink, offline: OfflineState?, collections: List<Link
     val colors = AppTheme.colors
     val scroll = rememberScrollState()
     val photoEnd = with(LocalDensity.current) { (PhotoHeight - 48.dp).roundToPx() }
-    val underPhoto by remember(link.imageUrl) { derivedStateOf { link.imageUrl != null && scroll.value < photoEnd } }
+    val underPhoto by remember(link.imageUrl) { derivedStateOf { link.imageUrl != null && !link.isImage && scroll.value < photoEnd } }
     StatusBarIcons(dark = !underPhoto && !colors.isDark)
     val clockStrip = WindowInsets.statusBars
     Column(
@@ -112,9 +119,9 @@ fun DetailScreen(link: SavedLink, offline: OfflineState?, collections: List<Link
                 )
                 Section("Collection")
                 CollectionPicker(collections, link.collectionId, actions.setCollection, actions.newCollection)
-                Section("Type")
-                ChipFlow {
-                    LinkKind.entries.forEach { Chip(it.style.name, link.kind == it, { actions.setKind(it) }) }
+                if (!link.isImage) Section("Type")
+                if (!link.isImage) ChipFlow {
+                    LinkKind.entries.filter { it != LinkKind.IMAGE }.forEach { Chip(it.style.name, link.kind == it, { actions.setKind(it) }) }
                 }
             }
         }
@@ -135,6 +142,13 @@ private val PhotoHeight = 330.dp
 
 @Composable
 private fun Hero(link: SavedLink, actions: DetailActions) {
+    if (link.isImage) {
+        Column {
+            HeroButtons(link, actions, onPhoto = false)
+            WholeImage(link, actions.open)
+        }
+        return
+    }
     val hasPhoto = link.imageUrl != null
     Box(Modifier.fillMaxWidth()) {
         if (hasPhoto) {
@@ -142,13 +156,41 @@ private fun Hero(link: SavedLink, actions: DetailActions) {
             // Any picture can sit behind the clock, so darken the strip under it.
             Box(Modifier.fillMaxWidth().height(72.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
         }
-        Row(Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
-            val fill = if (hasPhoto) Color.White else AppTheme.colors.surface
-            val ink = if (hasPhoto) Ink else AppTheme.colors.ink
-            RoundIconButton(Icons.Back, "Back", actions.back, fill = fill, ink = ink)
-            Box(Modifier.weight(1f))
-            RoundIconButton(Icons.Delete, "Delete link", actions.delete, fill = fill, ink = ink)
+        HeroButtons(link, actions, onPhoto = hasPhoto)
+    }
+}
+
+@Composable
+private fun HeroButtons(link: SavedLink, actions: DetailActions, onPhoto: Boolean) {
+    Row(Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        val fill = if (onPhoto) Color.White else AppTheme.colors.surface
+        val ink = if (onPhoto) Ink else AppTheme.colors.ink
+        RoundIconButton(Icons.Back, "Back", actions.back, fill = fill, ink = ink)
+        Box(Modifier.weight(1f))
+        RoundIconButton(Icons.Delete, if (link.isImage) "Delete image" else "Delete link", actions.delete, fill = fill, ink = ink)
+    }
+}
+
+/** Not cropped, because an image is often a chart or a page of text. */
+@Composable
+private fun WholeImage(link: SavedLink, onOpen: () -> Unit) {
+    val context = LocalContext.current
+    var missing by remember(link.url) { mutableStateOf(false) }
+    val place = Modifier.fillMaxWidth().background(AppTheme.colors.surface)
+    if (missing) {
+        Box(place.height(PhotoHeight), contentAlignment = Alignment.Center) {
+            Text(
+                "This image isn't on this phone. Restore a backup in Settings to get it back.",
+                Modifier.padding(horizontal = 40.dp), style = Type.body, color = AppTheme.colors.sub, textAlign = TextAlign.Center,
+            )
         }
+    } else {
+        AsyncImage(
+            imageSource(context, link.url), link.title,
+            place.heightIn(min = 240.dp, max = 420.dp).clickable(onClickLabel = link.kind.style.open, role = Role.Button, onClick = onOpen),
+            contentScale = ContentScale.Fit,
+            onState = { if (it is AsyncImagePainter.State.Error) missing = true },
+        )
     }
 }
 

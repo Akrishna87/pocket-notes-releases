@@ -51,7 +51,7 @@ fun SettingsScreen(
 
         Heading("Backup")
         Text(
-            "Uninstalling the app deletes your links. A backup is a file with all your links, notes and collections. " +
+            "Uninstalling the app deletes what you saved. A backup is a file with all your links, images, notes and collections. " +
                 "Keep it somewhere safe, such as Google Drive.",
             Modifier.padding(top = 8.dp), style = Type.body, color = colors.sub,
         )
@@ -60,7 +60,7 @@ fun SettingsScreen(
         HorizontalDivider(Modifier.padding(vertical = 26.dp), color = colors.line)
         BigButton("Save a backup now", onBackUp, Modifier.fillMaxWidth(), enabled = canBackUp, quiet = true)
         BigButton("Restore a backup", onRestore, Modifier.fillMaxWidth().padding(top = 10.dp), quiet = true)
-        Text("Restoring adds what's missing. Links you already have stay as they are.", Modifier.padding(top = 12.dp), style = Type.meta, color = colors.sub)
+        Text("Restoring adds what's missing. What you already have stays as it is.", Modifier.padding(top = 12.dp), style = Type.meta, color = colors.sub)
 
         HorizontalDivider(Modifier.padding(vertical = 26.dp), color = colors.line)
         Heading("Suggestions")

@@ -1,17 +1,18 @@
 package app.pocketnotes
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.core.content.IntentCompat
 import app.pocketnotes.data.findUrl
 import app.pocketnotes.ui.PocketNotesTheme
 import app.pocketnotes.ui.SaveSheet
 import app.pocketnotes.ui.SaveViewModel
-import app.pocketnotes.ui.savedMessage
 
 /** Opens from Android's Share menu with only the save sheet, so the person stays where they were. */
 class ShareActivity : ComponentActivity() {
@@ -21,21 +22,29 @@ class ShareActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        if (findUrl(text) == null) {
-            Toast.makeText(this, "There's no link in that to save", Toast.LENGTH_LONG).show()
+        val images = sharedImages()
+        if (images.isEmpty() && findUrl(text) == null) {
+            Toast.makeText(this, "There's no link or image in that to save", Toast.LENGTH_LONG).show()
             finish()
             return
         }
-        if (savedInstanceState == null || viewModel.draft.value.url == null) {
-            viewModel.start(text, sharedTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT))
+        if (savedInstanceState == null || viewModel.draft.value.isEmpty) {
+            if (images.isNotEmpty()) viewModel.startImages(images, note = text)
+            else viewModel.start(text, sharedTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT))
         }
         setContent {
             PocketNotesTheme {
-                SaveSheet(viewModel, onDismiss = ::finish) { collectionName ->
-                    Toast.makeText(this, savedMessage(collectionName), Toast.LENGTH_SHORT).show()
+                SaveSheet(viewModel, onDismiss = ::finish) { message ->
+                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
                     finish()
                 }
             }
         }
+    }
+
+    private fun sharedImages(): List<Uri> = when {
+        intent.type?.startsWith("image/") != true -> emptyList()
+        intent.action == Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        else -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
     }
 }

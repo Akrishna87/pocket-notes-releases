@@ -146,7 +146,7 @@ class SuggestionsTest {
         val chosen = suggestionSources("in").filter { it.suits(setOf(Language.ENGLISH, Language.TELUGU), Place.TELANGANA) }
         assertEquals(setOf(Language.ENGLISH, Language.TELUGU), chosen.map { it.language }.toSet())
         assertEquals(listOf("https://www.thenewsminute.com/api/v1/collections/telangana.rss"), chosen.map { it.url }.filter { "collections" in it })
-        assertEquals(LinkKind.entries.toSet() - LinkKind.OTHER, chosen.map { it.kind }.toSet())
+        assertEquals(LinkKind.entries.toSet() - LinkKind.OTHER - LinkKind.IMAGE, chosen.map { it.kind }.toSet())
         val urls = suggestionSources("in").map { it.url }
         assertEquals(urls.size, urls.toSet().size) // What was fetched is kept by address.
     }

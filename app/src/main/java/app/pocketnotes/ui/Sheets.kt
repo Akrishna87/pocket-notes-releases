@@ -1,6 +1,10 @@
 package app.pocketnotes.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,17 +58,20 @@ private fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> 
 }
 
 @Composable
-fun SaveSheet(viewModel: SaveViewModel, onDismiss: () -> Unit, onSaved: (String?) -> Unit) {
+fun SaveSheet(viewModel: SaveViewModel, onDismiss: () -> Unit, onSaved: (message: String) -> Unit) {
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val collections by viewModel.collections.collectAsStateWithLifecycle()
     var namingCollection by rememberSaveable { mutableStateOf(false) }
+    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(SaveViewModel.MAX_IMAGES), viewModel::addImages)
     Sheet(onDismiss) {
         if (namingCollection) {
             CollectionForm(null, onSave = { viewModel.createCollection(it); namingCollection = false })
         } else {
             SaveForm(
                 draft, collections,
-                onText = viewModel::setText, onCollection = viewModel::setCollection, onNote = viewModel::setNote, onReminder = viewModel::setReminder,
+                onText = viewModel::setText, onTitle = viewModel::setTitle,
+                onImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onCollection = viewModel::setCollection, onNote = viewModel::setNote, onReminder = viewModel::setReminder,
                 onNewCollection = { namingCollection = true }, onSave = { viewModel.save(onSaved) },
             )
         }
@@ -78,6 +86,8 @@ fun SaveForm(
     draft: Draft,
     collections: List<LinkCollection>,
     onText: (String) -> Unit,
+    onTitle: (String) -> Unit,
+    onImages: () -> Unit,
     onCollection: (Long?) -> Unit,
     onNote: (String) -> Unit,
     onReminder: (Long?) -> Unit,
@@ -85,29 +95,41 @@ fun SaveForm(
     onSave: () -> Unit,
 ) {
     val colors = AppTheme.colors
+    val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val hasImages = draft.images.isNotEmpty()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 22.dp)) {
-        Text("Save a link", style = Type.sheet, color = colors.ink)
-        Field(
-            draft.text, onText, "Link", Modifier.fillMaxWidth().padding(top = 16.dp),
-            placeholder = "Paste a link",
-            keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            trailing = if (draft.text.isNotEmpty()) null else {
-                {
-                    Text(
-                        "Paste",
-                        Modifier.clickable(role = Role.Button) {
-                            scope.launch {
-                                clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }
-                                    ?.getItemAt(0)?.text?.let { onText(it.toString().trim()) }
-                            }
-                        }.padding(horizontal = 6.dp),
-                        style = Type.section, color = colors.ink,
-                    )
-                }
-            },
-        )
+        Text(if (hasImages) "Save images".takeIf { draft.images.size > 1 } ?: "Save an image" else "Save a link or image", style = Type.sheet, color = colors.ink)
+        if (hasImages) ChosenImages(draft, onTitle, onImages) else {
+            Field(
+                draft.text, onText, "Link", Modifier.fillMaxWidth().padding(top = 16.dp),
+                placeholder = "Paste a link",
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                trailing = if (draft.text.isNotEmpty()) null else {
+                    {
+                        Text(
+                            "Paste",
+                            Modifier.clickable(role = Role.Button) {
+                                scope.launch {
+                                    clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }
+                                        ?.getItemAt(0)?.coerceToText(context)?.let { onText(it.toString().trim()) }
+                                }
+                            }.padding(horizontal = 6.dp),
+                            style = Type.section, color = colors.ink,
+                        )
+                    }
+                },
+            )
+            draft.problem?.let { Text(it, Modifier.padding(top = 12.dp), style = Type.meta, color = colors.ink) }
+            if (draft.url == null) {
+                BigButton(if (draft.looking) "Adding…" else "Choose images", onImages, Modifier.fillMaxWidth().padding(top = 10.dp), enabled = !draft.looking, quiet = true)
+                Text(
+                    "Links from YouTube and other apps work here. You can also tap Share in YouTube or WhatsApp and pick Pocket Notes.",
+                    Modifier.padding(top = 12.dp), style = Type.meta, color = colors.sub,
+                )
+            }
+        }
         if (draft.url != null) FoundLink(draft, draft.url)
         Text("Collection", Modifier.padding(top = 24.dp, bottom = 10.dp), style = Type.section, color = colors.ink)
         CollectionPicker(collections, draft.collectionId, onCollection, onNewCollection)
@@ -119,10 +141,29 @@ fun SaveForm(
         Text("Remind me", Modifier.padding(top = 24.dp, bottom = 10.dp), style = Type.section, color = colors.ink)
         ReminderPicker(draft.remindAt, onReminder)
         BigButton(
-            if (draft.alreadySaved) "Already saved" else "Save link",
+            if (draft.alreadySaved) "Already saved" else "Save",
             onSave, Modifier.fillMaxWidth().padding(top = 18.dp), enabled = draft.canSave,
         )
     }
+}
+
+@Composable
+private fun ChosenImages(draft: Draft, onTitle: (String) -> Unit, onImages: () -> Unit) {
+    Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        draft.images.forEach { Photo(it, Modifier.size(96.dp)) }
+        Chip("Choose others", false, onImages, Modifier.padding(start = 4.dp))
+    }
+    val status = draft.problem ?: when {
+        !draft.alreadySaved -> null
+        draft.images.size == 1 -> "You already saved this one"
+        else -> "You already saved these"
+    }
+    status?.let { Text(it, Modifier.padding(top = 10.dp), style = Type.meta, color = AppTheme.colors.sub) }
+    Field(
+        draft.title, onTitle, "Title", Modifier.fillMaxWidth().padding(top = 16.dp),
+        placeholder = "Add a title (optional)",
+        keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    )
 }
 
 @Composable

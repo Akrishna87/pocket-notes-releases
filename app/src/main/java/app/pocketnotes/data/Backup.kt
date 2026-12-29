@@ -57,19 +57,19 @@ fun parseBackup(text: String): Backup = try {
     throw UnreadableBackupException()
 }
 
-/** The file may have been edited, so only web addresses are let in: the app opens and loads them later. */
+/** The file may have been edited, so only web addresses and image keys are let in: the app opens and loads them later. */
 private fun linkFromJson(json: JSONObject): SavedLink? {
-    val url = json.getString("url").takeIf { it.toHttpUrlOrNull() != null } ?: return null
+    val url = json.getString("url").takeIf { isImageKey(it) || it.toHttpUrlOrNull() != null } ?: return null
     val ingredients = json.optJSONArray("ingredients")?.let { list -> List(list.length(), list::getString) }.orEmpty()
     return SavedLink(
         url = url,
         title = json.getString("title"),
         description = json.textOrNull("description"),
         siteName = json.textOrNull("siteName") ?: siteNameOf(url),
-        imageUrl = json.textOrNull("imageUrl")?.takeIf { it.toHttpUrlOrNull() != null },
+        imageUrl = if (isImageKey(url)) url else json.textOrNull("imageUrl")?.takeIf { it.toHttpUrlOrNull() != null },
         author = json.textOrNull("author"),
         durationMinutes = if (json.isNull("durationMinutes")) null else json.getInt("durationMinutes"),
-        kind = LinkKind.entries.find { it.name == json.optString("kind") } ?: LinkKind.OTHER,
+        kind = if (isImageKey(url)) LinkKind.IMAGE else LinkKind.entries.find { it.name == json.optString("kind") && it != LinkKind.IMAGE } ?: LinkKind.OTHER,
         collectionId = if (json.isNull("collectionId")) null else json.getLong("collectionId"),
         note = json.optString("note"),
         isDone = json.optBoolean("isDone"),
@@ -77,7 +77,7 @@ private fun linkFromJson(json: JSONObject): SavedLink? {
         checkedIngredients = json.optJSONArray("checkedIngredients")
             ?.let { list -> List(list.length(), list::getInt) }.orEmpty().filter { it in ingredients.indices }.toSet(),
         savedAt = json.getLong("savedAt"),
-        previewState = PreviewState.entries.find { it.name == json.optString("previewState") } ?: PreviewState.PENDING,
+        previewState = if (isImageKey(url)) PreviewState.READY else PreviewState.entries.find { it.name == json.optString("previewState") } ?: PreviewState.PENDING,
         titleEdited = json.optBoolean("titleEdited"),
         kindEdited = json.optBoolean("kindEdited"),
         remindAt = if (json.isNull("remindAt")) null else json.getLong("remindAt"),

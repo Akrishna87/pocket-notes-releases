@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import app.pocketnotes.data.AutoBackup
 import app.pocketnotes.data.AutoBackupState
 import app.pocketnotes.data.BackupFiles
+import app.pocketnotes.data.ImageStore
 import app.pocketnotes.data.LinkDatabase
 import app.pocketnotes.data.LinkRepository
 import app.pocketnotes.data.NewLink
@@ -37,7 +38,7 @@ class AutoBackupTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val database = Room.inMemoryDatabaseBuilder(context, LinkDatabase::class.java).build()
     private val repository = LinkRepository(database.links(), database.collections(), requestPreview = {})
-    private val files = BackupFiles(context.contentResolver, database.backup()) {}
+    private val files = BackupFiles(context.contentResolver, database.backup(), ImageStore(context.contentResolver, File(context.filesDir, "images"))) {}
     private val autoBackup by lazy { AutoBackup(context, files, now = { 42 }) }
 
     @Before fun start() {

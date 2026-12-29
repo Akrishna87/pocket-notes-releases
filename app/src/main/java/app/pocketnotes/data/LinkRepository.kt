@@ -1,6 +1,8 @@
 package app.pocketnotes.data
 
 import kotlinx.coroutines.flow.Flow
+import java.text.DateFormat
+import java.util.Date
 
 data class SaveResult(val id: Long, val alreadySaved: Boolean)
 
@@ -48,6 +50,28 @@ class LinkRepository(
         if (id == -1L) return SaveResult(checkNotNull(dao.findByUrl(new.url)).id, alreadySaved = true)
         if (new.preview == null) requestPreview(id)
         return SaveResult(id, alreadySaved = false)
+    }
+
+    /** Saves an image that [ImageStore] already holds under [key]. */
+    suspend fun saveImage(key: String, title: String, collectionId: Long?, note: String, remindAt: Long?): SaveResult {
+        val time = now()
+        val id = dao.insert(
+            SavedLink(
+                url = key,
+                imageUrl = key,
+                title = title.trim().ifEmpty { "Image, ${DateFormat.getDateInstance().format(Date(time))}" },
+                siteName = "Image",
+                kind = LinkKind.IMAGE,
+                collectionId = collectionId,
+                note = note.trim(),
+                savedAt = time,
+                remindAt = remindAt,
+                previewState = PreviewState.READY,
+                titleEdited = true,
+                kindEdited = true,
+            ),
+        )
+        return if (id == -1L) SaveResult(checkNotNull(dao.findByUrl(key)).id, alreadySaved = true) else SaveResult(id, alreadySaved = false)
     }
 
     /** Something finished needs no reminder. */

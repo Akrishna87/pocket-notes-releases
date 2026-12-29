@@ -29,6 +29,7 @@ import app.pocketnotes.data.UpdateChecker
 import app.pocketnotes.data.UpdateStatus
 import app.pocketnotes.data.arrangeSuggestions
 import app.pocketnotes.data.canBeOffline
+import app.pocketnotes.data.isImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -59,7 +60,7 @@ fun List<SavedLink>.matching(query: String, kind: LinkKind?): List<SavedLink> {
     val words = query.lowercase().split(' ').filter { it.isNotEmpty() }
     return filter { link ->
         (kind == null || link.kind == kind) && words.all { word ->
-            sequenceOf(link.title, link.siteName, link.note, link.author, link.description, link.url, link.kind.style.plural)
+            sequenceOf(link.title, link.siteName, link.note, link.author, link.description, link.url.takeUnless { link.isImage }, link.kind.style.plural)
                 .any { it != null && word in it.lowercase() }
         }
     }
@@ -95,7 +96,7 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val a
 
     /** Called whenever the Suggestions screen comes to the front. */
     fun refreshSuggestions(force: Boolean) = run {
-        linksAtOpening.value = repository.links.first()
+        linksAtOpening.value = repository.links.first().filterNot { it.isImage }
         suggestions.refresh(force)
     }
 
@@ -175,7 +176,7 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val a
 
     fun backUp(to: Uri) = run {
         _backupMessage.value = try {
-            "Backed up ${countLinks(backupFiles.backUp(to))}"
+            "Backed up ${countItems(backupFiles.backUp(to))}"
         } catch (_: IOException) {
             "The backup couldn't be saved. Try another place."
         }
@@ -185,7 +186,7 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val a
 
     fun turnOnAutoBackup(place: Uri) = run {
         _backupMessage.value = try {
-            "Automatic backup is on. Backed up ${countLinks(autoBackup.turnOn(place))}."
+            "Automatic backup is on. Backed up ${countItems(autoBackup.turnOn(place))}."
         } catch (_: IOException) {
             "The app can't back up to that place. Try another."
         }
@@ -223,8 +224,8 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val a
 }
 
 fun restoredMessage(result: RestoreResult): String = when {
-    result.added == 0 && result.alreadyHere == 0 -> "That backup has no links in it"
-    result.added == 0 -> "Every link in that backup is already here"
-    result.alreadyHere == 0 -> "Restored ${countLinks(result.added)}"
-    else -> "Restored ${countLinks(result.added)}. ${result.alreadyHere} already here."
+    result.added == 0 && result.alreadyHere == 0 -> "That backup has nothing in it"
+    result.added == 0 -> "Everything in that backup is already here"
+    result.alreadyHere == 0 -> "Restored ${countItems(result.added)}"
+    else -> "Restored ${countItems(result.added)}. ${result.alreadyHere} already here."
 }

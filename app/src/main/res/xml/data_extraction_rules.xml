@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android keeps at most 25 MB per app in the cloud, and nothing at all above that. Images would push the links out. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="images/" />
+    </cloud-backup>
+</data-extraction-rules>

@@ -129,6 +129,7 @@ private val kindStyles = mapOf(
     LinkKind.PODCAST to KindStyle("Podcast", "Podcasts", Icons.Headphones, "Play episode", "Finished", "Heard"),
     LinkKind.RECIPE to KindStyle("Recipe", "Recipes", Icons.Cutlery, "Open recipe", "Cooked it", "Cooked"),
     LinkKind.VIDEO to KindStyle("Video", "Videos", Icons.Play, "Watch video", "Watched", "Watched"),
+    LinkKind.IMAGE to KindStyle("Image", "Images", Icons.Image, "View image", "Finished", "Done"),
     LinkKind.OTHER to KindStyle("Link", "Other", Icons.Link, "Open link", "Finished", "Done"),
 )
 

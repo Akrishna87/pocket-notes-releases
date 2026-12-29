@@ -65,7 +65,7 @@ private fun CollectionCard(collection: LinkCollection, links: List<SavedLink>, o
         Mosaic(links.mapNotNull { it.imageUrl }.take(3))
         Row(Modifier.padding(top = 11.dp), Arrangement.spacedBy(12.dp)) {
             Text(collection.name, Modifier.weight(1f).alignByBaseline(), style = Type.name, color = colors.ink)
-            Text(countLinks(links.size), Modifier.alignByBaseline(), style = Type.meta, color = colors.sub)
+            Text(count(links), Modifier.alignByBaseline(), style = Type.meta, color = colors.sub)
         }
     }
 }
@@ -98,10 +98,10 @@ fun CollectionScreen(collection: LinkCollection, links: List<SavedLink>, isOffli
                     RoundIconButton(Icons.Delete, "Delete collection", { confirming = true }, Modifier.offset(11.dp), Color.Transparent, colors.ink)
                 }
                 Text(collection.name, Modifier.padding(top = 14.dp).semantics { heading() }, style = Type.screen, color = colors.ink)
-                Text(countLinks(links.size), Modifier.padding(top = 6.dp), style = Type.detail, color = colors.sub)
+                Text(count(links), Modifier.padding(top = 6.dp), style = Type.detail, color = colors.sub)
             }
         }
-        if (links.isEmpty()) item { EmptyState("Nothing here yet", "Links you save to ${collection.name} will show here.") }
+        if (links.isEmpty()) item { EmptyState("Nothing here yet", "What you save to ${collection.name} will show here.") }
         items(links, key = { it.id }) { LinkRow(it, isOffline(it), { onOpen(it.id) }) }
     }
     if (confirming) {
@@ -109,7 +109,7 @@ fun CollectionScreen(collection: LinkCollection, links: List<SavedLink>, isOffli
             onDismissRequest = { confirming = false },
             shape = Shapes.control,
             title = { Text("Delete ${collection.name}?", style = Type.empty) },
-            text = { Text("The links inside stay in Links.", style = Type.body) },
+            text = { Text("Everything inside stays in Links.", style = Type.body) },
             confirmButton = { TextButton({ confirming = false; onDelete() }) { Text("Delete", style = Type.section) } },
             dismissButton = { TextButton({ confirming = false }) { Text("Keep it", style = Type.chip) } },
         )

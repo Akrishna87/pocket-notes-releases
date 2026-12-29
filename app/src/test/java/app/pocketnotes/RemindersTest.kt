@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import app.pocketnotes.data.Backup
 import app.pocketnotes.data.BackupFiles
+import app.pocketnotes.data.ImageStore
 import app.pocketnotes.data.LinkDatabase
 import app.pocketnotes.data.LinkKind
 import app.pocketnotes.data.LinkRepository
@@ -58,7 +59,7 @@ class RemindersTest {
         val later = System.currentTimeMillis() + 3_600_000
         fun link(name: String, at: Long?) = SavedLink(url = "https://example.com/$name", title = name, siteName = "x", kind = LinkKind.OTHER, savedAt = 1, remindAt = at)
         val file = folder.newFile().apply { writeText(Backup(emptyList(), listOf(link("past", 5), link("later", later), link("none", null))).toJson()) }
-        BackupFiles(context.contentResolver, database.backup()) {}.restore(android.net.Uri.fromFile(file))
+        BackupFiles(context.contentResolver, database.backup(), ImageStore(context.contentResolver, folder.newFolder())) {}.restore(android.net.Uri.fromFile(file))
         assertEquals(mapOf("past" to null, "later" to later, "none" to null), database.links().observeAll().first().associate { it.title to it.remindAt })
         database.close()
     }

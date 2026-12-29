@@ -56,6 +56,7 @@ import androidx.navigation.navArgument
 import app.pocketnotes.BuildConfig
 import app.pocketnotes.data.ArticleBlock
 import app.pocketnotes.data.LinkCollection
+import app.pocketnotes.data.isImage
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -67,7 +68,10 @@ private const val READER = "read/{id}"
 private const val SUGGESTIONS = "suggestions"
 private const val TASTE = "taste"
 private const val SETTINGS = "settings"
-private const val BACKUP_TYPE = "application/json"
+private const val IMAGE = "image/{id}"
+
+/** Files get no other ending than the one the app gives them. */
+private const val BACKUP_TYPE = "application/octet-stream"
 
 /** Which collection the collection sheet is for: a new one, or the one with this id. */
 private const val NEW_POCKET = 0L
@@ -102,7 +106,7 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
     val autoBackup by viewModel.autoBackupState.collectAsStateWithLifecycle()
     val chooseAutoBackupPlace = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_TYPE)) { it?.let(viewModel::turnOnAutoBackup) }
     val linkToOpen by viewModel.linkToOpen.collectAsStateWithLifecycle()
-    // Every file type, because some storage apps do not label a backup as JSON and would grey it out.
+    // Every file type, because storage apps label a backup in different ways and would grey it out.
     val restoreBackup = { context.pickFile(chooseBackup, arrayOf("*/*")) }
 
     LifecycleResumeEffect(Unit) {
@@ -140,9 +144,9 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
                         taste = tasteSummary(taste.languages, taste.place),
                         onTaste = { nav.navigate(TASTE) { launchSingleTop = true } },
                         onBack = { nav.popBackStack() },
-                        onBackUp = { context.pickFile(chooseBackupPlace, "pocket-notes-${LocalDate.now()}.json") },
+                        onBackUp = { context.pickFile(chooseBackupPlace, "pocket-notes-${LocalDate.now()}.backup") },
                         onRestore = restoreBackup,
-                        onAutoBackup = { context.pickFile(chooseAutoBackupPlace, "pocket-notes-automatic-backup.json") },
+                        onAutoBackup = { context.pickFile(chooseAutoBackupPlace, "pocket-notes-automatic.backup") },
                         onAutoBackupOff = viewModel::turnOffAutoBackup,
                         onUpdate = { context.openLink(it.downloadUrl) },
                     )
@@ -192,12 +196,12 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
                                 delete = {
                                     viewModel.delete(link.id) { deleted ->
                                         scope.launch {
-                                            val result = snackbar.showSnackbar("Link deleted", "Undo", duration = SnackbarDuration.Long)
+                                            val result = snackbar.showSnackbar(if (deleted.isImage) "Image deleted" else "Link deleted", "Undo", duration = SnackbarDuration.Long)
                                             if (result == SnackbarResult.ActionPerformed) viewModel.restore(deleted)
                                         }
                                     }
                                 },
-                                open = { context.openLink(link.url) },
+                                open = { if (link.isImage) nav.navigate("image/${link.id}") { launchSingleTop = true } else context.openLink(link.url) },
                                 setDone = { viewModel.setDone(link.id, it) },
                                 setTitle = { viewModel.setTitle(link.id, it) },
                                 setNote = { viewModel.setNote(link.id, it) },
@@ -214,6 +218,10 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
                     } else {
                         LeaveIfGone(library, nav, DETAIL)
                     }
+                }
+                composable(IMAGE, listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
+                    val link = library.link(backStackEntry.arguments?.getLong("id") ?: 0)
+                    if (link != null) ImageScreen(link, onBack = { nav.popBackStack() }) else LeaveIfGone(library, nav, IMAGE)
                 }
                 composable(READER, listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
                     val id = backStackEntry.arguments?.getLong("id") ?: 0
@@ -237,7 +245,7 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
                     }
                 }
             }
-            if (route != DETAIL && route != READER && route != SETTINGS && route != TASTE) {
+            if (route != DETAIL && route != READER && route != IMAGE && route != SETTINGS && route != TASTE) {
                 NavBar(
                     route,
                     onLinks = { nav.switchTo(LINKS) },
@@ -256,9 +264,9 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
     }
 
     if (saving) {
-        SaveSheet(saveViewModel, onDismiss = { saving = false }) { collectionName ->
+        SaveSheet(saveViewModel, onDismiss = { saving = false }) { message ->
             saving = false
-            scope.launch { snackbar.showSnackbar(savedMessage(collectionName)) }
+            scope.launch { snackbar.showSnackbar(message) }
         }
     }
     editingCollection?.let { id ->
@@ -274,7 +282,12 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
     }
 }
 
-fun savedMessage(collectionName: String?) = if (collectionName == null) "Link saved" else "Saved to $collectionName"
+fun savedMessage(collectionName: String?, images: Int = 0) = when {
+    collectionName != null -> "Saved to $collectionName"
+    images == 0 -> "Link saved"
+    images == 1 -> "Image saved"
+    else -> "$images images saved"
+}
 
 /** Steps back once the link or collection on screen has been deleted. */
 @Composable

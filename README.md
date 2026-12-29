@@ -1,7 +1,7 @@
 # Pocket Notes
 
-An Android app for keeping articles, podcasts, recipes and videos in one place. Share a link to it from any app, and
-it saves the link with its picture and title.
+An Android app for keeping articles, podcasts, recipes, videos and images in one place. Share a link to it from any app,
+and it saves the link with its picture and title.
 
 ## Install
 
@@ -14,11 +14,18 @@ You need a phone with Android 8 or newer.
 ## Update
 
 The app tells you when there is a new version. Tap **Download**, then install it over the app you have. Don't uninstall the
-app first, because that deletes your saved links.
+app first, because that deletes what you saved.
 
-## Your links
+## Saving
 
-Your links are stored on your phone. To keep a copy, open **Settings** in the app and tap **Back up automatically**. Choose a
+In YouTube, WhatsApp or any other app, tap **Share** and choose **Pocket Notes**. This works for links and for
+images. You can also tap **Save** in the app, then paste a link or choose images from your phone.
+
+The app keeps its own copy of each image, so you can delete the original. Large photos are made smaller to save space.
+
+## Your links and images
+
+Your links and images are stored on your phone. To keep a copy, open **Settings** in the app and tap **Back up automatically**. Choose a
 place once, such as Google Drive, and the app updates your backup there every day.
 
 ## Reading offline
@@ -61,6 +68,8 @@ Raise `versionCode` and `versionName`, build a signed release, and in one commit
 - `data/`: the database, link clean-up, and reading previews from pages. `PreviewWorker` fills in previews
   later when a link was saved offline.
 - `data/Backup.kt`: the backup file format. A new column on `SavedLink` also needs adding there.
+- `data/ImageStore.kt`: the app's copies of saved images. In the database, an image has a key such as `image:<sha256>` in
+  place of a web address. `data/BackupFiles.kt` writes plain JSON, or a zip file once there are images.
 - `data/AutoBackup.kt`: the daily backup. `data/Reminders.kt`: the alarm and notification for reminders.
 - `data/OfflineArticles.kt`: keeps articles for reading offline, one folder per link, outside the database and backups.
   `data/Article.kt` finds the article on a page, using Readability4J (Apache License 2.0).
