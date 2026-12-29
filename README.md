@@ -7,10 +7,9 @@ it saves the link with its picture and title.
 
 You need a phone with Android 8 or newer.
 
-1. On your phone, open the [latest version](https://github.com/Akrishna87/pocket-notes-releases/releases/latest).
-2. Under **Assets**, tap the file that ends in `.apk`.
-3. Open the downloaded file. If Android asks, allow your browser to install apps.
-4. Tap **Install**.
+1. On your phone, [download Pocket Notes](https://github.com/Akrishna87/pocket-notes-releases/raw/main/pocket-notes.apk).
+2. Open the downloaded file. If Android asks, allow your browser to install apps.
+3. Tap **Install**.
 
 ## Update
 
