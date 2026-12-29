@@ -1,5 +1,6 @@
 package app.pocketnotes.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,9 +35,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -76,8 +82,8 @@ fun LinksScreen(library: Library, onOpen: (Long) -> Unit, onSettings: () -> Unit
                     placeholder = "Search", filled = true,
                     leading = { Icon(Icons.Search, null, Modifier.size(19.dp), tint = colors.ink) },
                 )
-                KindTabs(kind, present = remember(library.links) { library.links.mapTo(mutableSetOf()) { it.kind } }) { kind = it }
             }
+            KindTabs(kind, hasOther = remember(library.links) { library.links.any { it.kind == LinkKind.OTHER } }) { kind = it }
         }
         if (shown.isEmpty() && library.loaded) {
             item(key = "empty") {
@@ -103,18 +109,36 @@ private fun Notice(title: String, body: String, actions: @Composable () -> Unit)
     }
 }
 
-/** "Images" and "Other" appear only once there is something in them. */
+/**
+ * "Other" appears only once there is something in it. The row reaches the edges of the screen and fades out where
+ * there is more to scroll to, so that no tab is hidden without a sign of it.
+ */
 @Composable
-private fun KindTabs(selected: LinkKind?, present: Set<LinkKind>, onSelect: (LinkKind?) -> Unit) {
-    val kinds = LinkKind.entries.filter { (it != LinkKind.OTHER && it != LinkKind.IMAGE) || it in present || it == selected }
+private fun KindTabs(selected: LinkKind?, hasOther: Boolean, onSelect: (LinkKind?) -> Unit) {
+    val kinds = LinkKind.entries.filter { it != LinkKind.OTHER || hasOther || it == selected }
+    val scroll = rememberScrollState()
     Column(Modifier.padding(top = 8.dp)) {
-        BoxWithConstraints {
-            Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth), Arrangement.SpaceBetween) {
+        BoxWithConstraints(Modifier.fadeEdges(scroll)) {
+            // The first and last words line up with the edges of the text above.
+            Row(Modifier.horizontalScroll(scroll).widthIn(min = maxWidth).padding(horizontal = Gutter - TabPadding), Arrangement.SpaceBetween) {
                 Tab("All", selected == null) { onSelect(null) }
                 kinds.forEach { Tab(it.style.plural, selected == it) { onSelect(it) } }
             }
         }
-        HorizontalDivider(color = AppTheme.colors.line)
+        HorizontalDivider(Modifier.padding(horizontal = Gutter), color = AppTheme.colors.line)
+    }
+}
+
+private val TabPadding = 5.dp
+
+private fun Modifier.fadeEdges(scroll: ScrollState) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+    drawContent()
+    val fade = 48.dp.toPx()
+    val clear = listOf(Color.Transparent, Color.Black)
+    if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(clear, 0f, fade), size = Size(fade, size.height), blendMode = BlendMode.DstIn)
+    if (scroll.canScrollForward) {
+        val start = size.width - fade
+        drawRect(Brush.horizontalGradient(clear.reversed(), start, size.width), Offset(start, 0f), Size(fade, size.height), blendMode = BlendMode.DstIn)
     }
 }
 
@@ -122,10 +146,10 @@ private fun KindTabs(selected: LinkKind?, present: Set<LinkKind>, onSelect: (Lin
 private fun Tab(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = AppTheme.colors
     Box(
-        Modifier.height(48.dp).widthIn(min = 44.dp).selectable(selected, role = Role.Tab, onClick = onClick).drawBehind {
+        Modifier.height(48.dp).selectable(selected, role = Role.Tab, onClick = onClick).drawBehind {
             val bar = 2.dp.toPx()
             if (selected) drawRect(colors.ink, Offset(0f, size.height - bar), Size(size.width, bar))
-        }.padding(horizontal = 8.dp),
+        }.padding(horizontal = TabPadding),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = Type.chip, color = if (selected) colors.ink else colors.sub) }
 }

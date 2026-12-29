@@ -37,7 +37,8 @@ class AutoBackup(
     val state = _state.asStateFlow()
 
     /**
-     * Backs up at once, so a place that does not work is found out now. Returns how many links the file holds.
+     * Backs up at once, so a place that does not work is found out now. Returns how many links were backed up.
+     * With nothing saved yet, a backup that is already in the file is kept, because the person may still want to restore it.
      * Throws [IOException], and keeps the earlier place, when this one does not work.
      */
     suspend fun turnOn(place: Uri): Int = oneAtATime.withLock {
@@ -48,13 +49,13 @@ class AutoBackup(
             throw IOException(e)
         }
         val count = try {
-            files.backUp(place)
+            files.backUp(place, keepIfEmpty = true)
         } catch (e: IOException) {
             if (place != before) release(place)
             throw e
         }
         if (before != null && before != place) release(before)
-        store(AutoBackupState(place, lastBackupAt = now()))
+        store(AutoBackupState(place, lastBackupAt = now().takeIf { count > 0 }))
         AutoBackupWorker.schedule(context)
         count
     }

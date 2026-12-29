@@ -25,10 +25,14 @@ class BackupFiles(
     private val images: ImageStore,
     private val requestPreview: (Long) -> Unit,
 ) {
-    /** Returns how many links the file holds. */
-    suspend fun backUp(to: Uri, skipIfEmpty: Boolean = false): Int = withContext(Dispatchers.IO) {
+    /**
+     * Returns how many links were written. With no links saved, [skipIfEmpty] writes nothing, and [keepIfEmpty] writes
+     * only when the file has nothing in it yet.
+     */
+    suspend fun backUp(to: Uri, skipIfEmpty: Boolean = false, keepIfEmpty: Boolean = false): Int = withContext(Dispatchers.IO) {
         val backup = dao.read()
         if (skipIfEmpty && backup.links.isEmpty()) return@withContext 0
+        if (keepIfEmpty && backup.links.isEmpty() && hasContent(to)) return@withContext 0
         reachingFile {
             // "wt" empties the file first, so replacing a longer backup leaves nothing of it behind.
             val stream = resolver.openOutputStream(to, "wt") ?: throw IOException("No access to the file")
@@ -38,6 +42,11 @@ class BackupFiles(
             }
         }
         backup.links.size
+    }
+
+    private fun hasContent(file: Uri): Boolean = reachingFile {
+        val stream = resolver.openInputStream(file) ?: throw IOException("No access to the file")
+        stream.use { it.read() != -1 }
     }
 
     /** Throws [UnreadableBackupException] when the file is something else. Nothing is changed then. */

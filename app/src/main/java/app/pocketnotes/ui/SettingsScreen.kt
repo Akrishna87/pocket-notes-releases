@@ -29,7 +29,6 @@ fun SettingsScreen(
     version: String,
     updateStatus: UpdateStatus?,
     autoBackup: AutoBackupState,
-    canBackUp: Boolean,
     taste: String,
     onTaste: () -> Unit,
     onBack: () -> Unit,
@@ -55,10 +54,10 @@ fun SettingsScreen(
                 "Keep it somewhere safe, such as Google Drive.",
             Modifier.padding(top = 8.dp), style = Type.body, color = colors.sub,
         )
-        AutoBackupSection(autoBackup, canBackUp, onAutoBackup, onAutoBackupOff)
+        AutoBackupSection(autoBackup, onAutoBackup, onAutoBackupOff)
 
         HorizontalDivider(Modifier.padding(vertical = 26.dp), color = colors.line)
-        BigButton("Save a backup now", onBackUp, Modifier.fillMaxWidth(), enabled = canBackUp, quiet = true)
+        BigButton("Save a backup now", onBackUp, Modifier.fillMaxWidth(), quiet = true)
         BigButton("Restore a backup", onRestore, Modifier.fillMaxWidth().padding(top = 10.dp), quiet = true)
         Text("Restoring adds what's missing. What you already have stays as it is.", Modifier.padding(top = 12.dp), style = Type.meta, color = colors.sub)
 
@@ -84,10 +83,10 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun AutoBackupSection(state: AutoBackupState, canBackUp: Boolean, onChoosePlace: () -> Unit, onTurnOff: () -> Unit) {
+private fun AutoBackupSection(state: AutoBackupState, onChoosePlace: () -> Unit, onTurnOff: () -> Unit) {
     val colors = AppTheme.colors
     if (!state.isOn) {
-        BigButton("Back up automatically", onChoosePlace, Modifier.fillMaxWidth().padding(top = 18.dp), enabled = canBackUp)
+        BigButton("Back up automatically", onChoosePlace, Modifier.fillMaxWidth().padding(top = 18.dp))
         Text("Choose a place once. The app then updates your backup there every day.", Modifier.padding(top = 12.dp), style = Type.meta, color = colors.sub)
         return
     }

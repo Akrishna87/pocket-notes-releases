@@ -75,6 +75,26 @@ class AutoBackupTest {
         assertEquals(listOf("https://example.com/a"), saved(file))
     }
 
+    @Test fun itCanBeTurnedOnBeforeAnythingIsSaved() = runTest {
+        val file = folder.newFile()
+        assertEquals(0, autoBackup.turnOn(Uri.fromFile(file)))
+        assertEquals(AutoBackupState(Uri.fromFile(file)), autoBackup.state.value)
+        assertTrue(saved(file).isEmpty()) // Already a backup that can be restored.
+        repository.save(NewLink("https://example.com/a"))
+        autoBackup.backUpNow()
+        assertEquals(listOf("https://example.com/a"), saved(file))
+    }
+
+    @Test fun turningItOnInAnEmptyAppKeepsTheBackupInThatFile() = runTest {
+        val file = folder.newFile()
+        val id = repository.save(NewLink("https://example.com/a")).id
+        autoBackup.turnOn(Uri.fromFile(file))
+        autoBackup.turnOff()
+        repository.delete(id)
+        assertEquals(0, autoBackup.turnOn(Uri.fromFile(file)))
+        assertEquals(listOf("https://example.com/a"), saved(file))
+    }
+
     @Test fun aPlaceThatDoesNotWorkChangesNothing() = runTest {
         repository.save(NewLink("https://example.com/a"))
         val good = Uri.fromFile(folder.newFile())

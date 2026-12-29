@@ -140,11 +140,13 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
                 composable(SETTINGS) {
                     SettingsScreen(
                         BuildConfig.VERSION_NAME, updateStatus, autoBackup,
-                        canBackUp = library.links.isNotEmpty() || library.collections.isNotEmpty(),
                         taste = tasteSummary(taste.languages, taste.place),
                         onTaste = { nav.navigate(TASTE) { launchSingleTop = true } },
                         onBack = { nav.popBackStack() },
-                        onBackUp = { context.pickFile(chooseBackupPlace, "pocket-notes-${LocalDate.now()}.backup") },
+                        onBackUp = {
+                            if (library.links.isEmpty() && library.collections.isEmpty()) viewModel.nothingToBackUp()
+                            else context.pickFile(chooseBackupPlace, "pocket-notes-${LocalDate.now()}.backup")
+                        },
                         onRestore = restoreBackup,
                         onAutoBackup = { context.pickFile(chooseAutoBackupPlace, "pocket-notes-automatic.backup") },
                         onAutoBackupOff = viewModel::turnOffAutoBackup,

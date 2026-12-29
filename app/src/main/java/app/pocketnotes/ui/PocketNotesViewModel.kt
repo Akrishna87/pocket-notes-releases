@@ -174,6 +174,10 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val a
         _backupMessage.value = null
     }
 
+    fun nothingToBackUp() {
+        _backupMessage.value = "Nothing to back up yet. Save a link or image first."
+    }
+
     fun backUp(to: Uri) = run {
         _backupMessage.value = try {
             "Backed up ${countItems(backupFiles.backUp(to))}"
@@ -186,7 +190,10 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val a
 
     fun turnOnAutoBackup(place: Uri) = run {
         _backupMessage.value = try {
-            "Automatic backup is on. Backed up ${countItems(autoBackup.turnOn(place))}."
+            when (val count = autoBackup.turnOn(place)) {
+                0 -> "Automatic backup is on. It starts once you save something."
+                else -> "Automatic backup is on. Backed up ${countItems(count)}."
+            }
         } catch (_: IOException) {
             "The app can't back up to that place. Try another."
         }
