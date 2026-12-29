@@ -28,6 +28,7 @@ arrow in the list marks the ones that are ready. Some sites don't allow it, and 
 
 ## Suggestions
 
+The app asks which languages you know and where you live, and suggests things that fit. You can change both in **Settings**.
 Open **Suggestions**, pick the types you like, and tap **Save** on anything you want to keep. Once you have saved 10 links,
 suggestions follow what you save. The app works that out on your phone and doesn't send your links anywhere.
 
@@ -63,7 +64,8 @@ Raise `versionCode` and `versionName`, build a signed release, and in one commit
 - `data/AutoBackup.kt`: the daily backup. `data/Reminders.kt`: the alarm and notification for reminders.
 - `data/OfflineArticles.kt`: keeps articles for reading offline, one folder per link, outside the database and backups.
   `data/Article.kt` finds the article on a page, using Readability4J (Apache License 2.0).
-- `data/Suggestions.kt`: where suggestions come from (public feeds, no keys) and how they are ordered.
+- `data/SuggestionSources.kt`: where suggestions come from, by language and place (public feeds, no keys).
+- `data/Suggestions.kt`: reading those feeds, and the order suggestions are shown in.
 - `data/Updates.kt`: looks for a newer version in `latest.json`.
 - `ui/Theme.kt`: every colour, font, shape and kind style.
 - `ui/`: the screens. `ShareActivity` shows the save sheet over other apps.

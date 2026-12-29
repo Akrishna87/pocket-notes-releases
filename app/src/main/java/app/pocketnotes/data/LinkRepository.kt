@@ -12,7 +12,7 @@ data class NewLink(
     val collectionId: Long? = null,
     val note: String = "",
     val remindAt: Long? = null,
-    /** What it was suggested as. The page itself may still say otherwise. */
+    /** What it was suggested as. It stays that, so a recipe on YouTube is kept with the recipes. */
     val kind: LinkKind? = null,
 )
 
@@ -38,6 +38,7 @@ class LinkRepository(
             title = new.sharedTitle?.trim()?.takeIf { it.isNotEmpty() } ?: site,
             siteName = site,
             kind = new.kind ?: guessKind(new.url),
+            kindEdited = new.kind != null,
             collectionId = new.collectionId,
             note = new.note.trim(),
             savedAt = now(),

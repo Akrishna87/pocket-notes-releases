@@ -35,7 +35,7 @@ data class SavedLink(
     val checkedIngredients: Set<Int> = emptySet(),
     val savedAt: Long,
     val previewState: PreviewState = PreviewState.PENDING,
-    /** Set once the person edits these, so that a refreshed preview never overwrites them. */
+    /** Set once the person edits these or picks a suggestion of that kind, so that a refreshed preview never overwrites them. */
     val titleEdited: Boolean = false,
     val kindEdited: Boolean = false,
     /** When to remind about this link. Cleared once the reminder has been shown. */

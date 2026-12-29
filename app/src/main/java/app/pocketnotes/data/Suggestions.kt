@@ -1,6 +1,7 @@
 package app.pocketnotes.data
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -8,46 +9,20 @@ import org.jsoup.parser.Parser
 
 data class Suggestion(val url: String, val title: String, val siteName: String, val imageUrl: String?, val kind: LinkKind)
 
-/** A public feed the app reads directly. None of them needs an account or a key. */
-data class SuggestionSource(
-    val kind: LinkKind,
-    val name: String,
-    val url: String,
-    /** Leaves out items whose address has this in it, such as the videos in a feed of articles. */
-    val skip: String? = null,
-)
-
-/** Apple's chart is per country, so [country] is the two-letter code of the phone's region. */
-fun suggestionSources(country: String): List<SuggestionSource> = listOf(
-    SuggestionSource(LinkKind.ARTICLE, "Aeon", "https://aeon.co/feed.rss", skip = "/videos/"),
-    SuggestionSource(LinkKind.ARTICLE, "Smithsonian Magazine", "https://www.smithsonianmag.com/rss/latest_articles/"),
-    SuggestionSource(LinkKind.ARTICLE, "Quanta Magazine", "https://www.quantamagazine.org/feed/"),
-    SuggestionSource(LinkKind.ARTICLE, "Mongabay India", "https://india.mongabay.com/feed/"),
-    SuggestionSource(LinkKind.PODCAST, "Apple Podcasts", "https://rss.marketingtools.apple.com/api/v2/${country.lowercase()}/podcasts/top/25/podcast-episodes.json"),
-    SuggestionSource(LinkKind.RECIPE, "Hebbar's Kitchen", "https://hebbarskitchen.com/feed/"),
-    SuggestionSource(LinkKind.RECIPE, "Dassana's Veg Recipes", "https://www.vegrecipesofindia.com/feed/"),
-    SuggestionSource(LinkKind.RECIPE, "Budget Bytes", "https://www.budgetbytes.com/feed/"),
-    youTube("TED", "UCAuUUnT6oDeKwE6v1NGQxug"),
-    youTube("TED-Ed", "UCsooa4yRKGN_zEE8iknghZA"),
-    youTube("Veritasium", "UCHnyfMqiRRG1u-2MsSQLbXA"),
-    youTube("Kurzgesagt", "UCsXVk37bltHxD1rDPwtNM8Q"),
-)
-
-private fun youTube(name: String, channel: String) =
-    SuggestionSource(LinkKind.VIDEO, name, "https://www.youtube.com/feeds/videos.xml?channel_id=$channel", skip = "/shorts/")
-
 /** The kinds a person can ask for, in the order they are shown. */
 val suggestedKinds = listOf(LinkKind.ARTICLE, LinkKind.PODCAST, LinkKind.RECIPE, LinkKind.VIDEO)
 
-/** Reads RSS, Atom and Apple's chart. Items without a title or a web address are left out. */
+/** Reads RSS, Atom and Apple's podcast lists. Items without a title or a web address are left out. */
 fun parseSuggestions(text: String, source: SuggestionSource): List<Suggestion> {
-    val found = if (text.trimStart().startsWith("{")) chartItems(text, source) else feedItems(text, source)
-    return found.filter { source.skip == null || source.skip !in it.url }.distinctBy { it.url }
+    val found = if (text.trimStart().startsWith("{")) appleItems(text, source) else feedItems(text, source)
+    return found.filter { source.skip == null || source.skip !in it.url }.filter { source.language.canRead(it.title) }.distinctBy { it.url }
 }
 
-/** Throws JSONException when this is not the chart. */
-private fun chartItems(text: String, source: SuggestionSource): List<Suggestion> {
-    val results = JSONObject(text).getJSONObject("feed").getJSONArray("results")
+/** Reads Apple's chart, or else its list of shows with their newest episodes. Throws JSONException when it is neither. */
+private fun appleItems(text: String, source: SuggestionSource): List<Suggestion> {
+    val answer = JSONObject(text)
+    if (!answer.has("feed")) return newestEpisodes(answer.getJSONArray("results"), source)
+    val results = answer.getJSONObject("feed").getJSONArray("results")
     return (0 until results.length()).map(results::getJSONObject)
         .filter { it.optString("contentAdvisoryRating").isEmpty() } // Set only on explicit episodes.
         .mapNotNull { item ->
@@ -57,6 +32,21 @@ private fun chartItems(text: String, source: SuggestionSource): List<Suggestion>
                 site = item.optString("artistName"),
             )
         }
+}
+
+/** Every show gets a turn, so that one that publishes daily does not fill the list. */
+private fun newestEpisodes(results: JSONArray, source: SuggestionSource): List<Suggestion> {
+    val shows = (0 until results.length()).map(results::getJSONObject)
+        .filter { it.optString("kind") == "podcast-episode" && it.optString("contentAdvisoryRating") != "Explicit" }
+        .groupBy { it.optLong("collectionId") }
+        .map { (_, episodes) ->
+            episodes.sortedByDescending { it.optString("releaseDate") }.mapNotNull {
+                // "uo" only tells Apple which list the link came from.
+                val url = it.optString("trackViewUrl").replace(Regex("[?&]uo=\\d+"), "")
+                suggestion(source, url, it.optString("trackName"), it.optString("artworkUrl600"), it.optString("collectionName"))
+            }
+        }
+    return takeTurns(shows)
 }
 
 private fun feedItems(text: String, source: SuggestionSource): List<Suggestion> =

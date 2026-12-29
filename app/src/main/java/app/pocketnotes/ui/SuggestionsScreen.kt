@@ -38,7 +38,10 @@ data class SuggestionList(
     val items: List<Suggestion> = emptyList(),
     val savedIds: Map<String, Long> = emptyMap(),
     val personal: Boolean = false,
-    val loading: Boolean = false,
+    val loading: Boolean = true,
+    val taste: String = "",
+    /** False when no source has the chosen types in the chosen languages. */
+    val hasSources: Boolean = true,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,6 +53,7 @@ fun SuggestionsScreen(
     onOpen: (Suggestion) -> Unit,
     onSave: (Suggestion) -> Unit,
     onOpenSaved: (Long) -> Unit,
+    onTaste: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
@@ -67,6 +71,10 @@ fun SuggestionsScreen(
                         if (list.personal) "Based on what you save. This stays on your phone." else "Pick what you like, and save anything you want to keep.",
                         Modifier.padding(top = 8.dp, bottom = 18.dp), style = Type.body, color = colors.sub,
                     )
+                    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                        Text(list.taste, Modifier.weight(1f), style = Type.detail, color = colors.ink)
+                        Chip("Change", false, onTaste)
+                    }
                     ChipFlow {
                         suggestedKinds.forEach { kind ->
                             val chosen = kind in list.kinds
@@ -79,6 +87,7 @@ fun SuggestionsScreen(
                 item(key = "empty") {
                     when {
                         list.kinds.isEmpty() -> EmptyState("What do you like?", "Pick one or more types above to see suggestions.")
+                        !list.hasSources -> EmptyState("Nothing for this choice yet", "Pick another type above, or change your languages.")
                         list.loading -> EmptyState("Finding suggestions", "This takes a few seconds.")
                         else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             EmptyState("No suggestions right now", "Check your internet connection and try again.", Modifier.padding(bottom = 0.dp))

@@ -65,14 +65,23 @@ private const val POCKET = "collection/{id}"
 private const val DETAIL = "link/{id}"
 private const val READER = "read/{id}"
 private const val SUGGESTIONS = "suggestions"
+private const val TASTE = "taste"
 private const val SETTINGS = "settings"
 private const val BACKUP_TYPE = "application/json"
 
 /** Which collection the collection sheet is for: a new one, or the one with this id. */
 private const val NEW_POCKET = 0L
 
+/** Languages and place are asked once, before anything else, also of people who had the app before it asked. */
 @Composable
 fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) {
+    val taste by viewModel.suggestionState.collectAsStateWithLifecycle()
+    if (taste.place == null) TasteScreen(taste.languages, null, onBack = null, onDone = viewModel::setTaste) else Main(viewModel, saveViewModel)
+}
+
+@Composable
+private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) {
+    val taste by viewModel.suggestionState.collectAsStateWithLifecycle()
     val library by viewModel.library.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -128,6 +137,8 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
                     SettingsScreen(
                         BuildConfig.VERSION_NAME, updateStatus, autoBackup,
                         canBackUp = library.links.isNotEmpty() || library.collections.isNotEmpty(),
+                        taste = tasteSummary(taste.languages, taste.place),
+                        onTaste = { nav.navigate(TASTE) { launchSingleTop = true } },
                         onBack = { nav.popBackStack() },
                         onBackUp = { context.pickFile(chooseBackupPlace, "pocket-notes-${LocalDate.now()}.json") },
                         onRestore = restoreBackup,
@@ -145,7 +156,14 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
                         onOpen = { context.openLink(it.url) },
                         onSave = { viewModel.saveSuggestion(it) { scope.launch { snackbar.showSnackbar(savedMessage(null)) } } },
                         onOpenSaved = { nav.navigate("link/$it") },
+                        onTaste = { nav.navigate(TASTE) { launchSingleTop = true } },
                     )
+                }
+                composable(TASTE) {
+                    TasteScreen(taste.languages, taste.place, onBack = { nav.popBackStack() }, onDone = { languages, place ->
+                        viewModel.setTaste(languages, place)
+                        nav.popBackStack()
+                    })
                 }
                 composable(POCKETS) {
                     CollectionsScreen(library, onOpen = { nav.navigate("collection/$it") }, onNew = { editingCollection = NEW_POCKET })
@@ -219,7 +237,7 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
                     }
                 }
             }
-            if (route != DETAIL && route != READER && route != SETTINGS) {
+            if (route != DETAIL && route != READER && route != SETTINGS && route != TASTE) {
                 NavBar(
                     route,
                     onLinks = { nav.switchTo(LINKS) },

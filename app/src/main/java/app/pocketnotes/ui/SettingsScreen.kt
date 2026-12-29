@@ -30,6 +30,8 @@ fun SettingsScreen(
     updateStatus: UpdateStatus?,
     autoBackup: AutoBackupState,
     canBackUp: Boolean,
+    taste: String,
+    onTaste: () -> Unit,
     onBack: () -> Unit,
     onBackUp: () -> Unit,
     onRestore: () -> Unit,
@@ -59,6 +61,11 @@ fun SettingsScreen(
         BigButton("Save a backup now", onBackUp, Modifier.fillMaxWidth(), enabled = canBackUp, quiet = true)
         BigButton("Restore a backup", onRestore, Modifier.fillMaxWidth().padding(top = 10.dp), quiet = true)
         Text("Restoring adds what's missing. Links you already have stay as they are.", Modifier.padding(top = 12.dp), style = Type.meta, color = colors.sub)
+
+        HorizontalDivider(Modifier.padding(vertical = 26.dp), color = colors.line)
+        Heading("Suggestions")
+        Text(taste, Modifier.padding(top = 8.dp), style = Type.body, color = colors.sub)
+        BigButton("Change languages and place", onTaste, Modifier.fillMaxWidth().padding(top = 18.dp), quiet = true)
 
         HorizontalDivider(Modifier.padding(vertical = 26.dp), color = colors.line)
         Row(Modifier.fillMaxWidth()) {

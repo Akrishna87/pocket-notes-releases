@@ -1,12 +1,15 @@
 package app.pocketnotes
 
+import app.pocketnotes.data.Language
 import app.pocketnotes.data.LinkKind
+import app.pocketnotes.data.Place
 import app.pocketnotes.data.SavedLink
 import app.pocketnotes.data.Suggestion
 import app.pocketnotes.data.SuggestionSource
 import app.pocketnotes.data.SuggestionStore
 import app.pocketnotes.data.arrangeSuggestions
 import app.pocketnotes.data.parseSuggestions
+import app.pocketnotes.data.suggestionSources
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -101,12 +104,14 @@ class SuggestionsTest {
         var time = 1_000_000_000_000
         var online = true
         val asked = mutableListOf<String>()
-        fun store() = SuggestionStore(context, listOf(articles, recipes), now = { time }) { url ->
+        fun store() = SuggestionStore(context, "in", listOf(articles, recipes), now = { time }) { url ->
             synchronized(asked) { asked += url }
             if (!online) throw IOException("offline")
             "<rss><channel><item><title>Bread</title><link>https://example.com/bread</link></item></channel></rss>"
         }
         val first = store()
+        assertEquals(null, first.state.value.place) // So the app asks.
+        first.setTaste(setOf(Language.ENGLISH), Place.KERALA)
         assertEquals(4, first.state.value.kinds.size) // Everything, until the person picks.
         listOf(LinkKind.ARTICLE, LinkKind.PODCAST, LinkKind.VIDEO).forEach { first.setKind(it, false) }
         first.refresh()
@@ -119,7 +124,38 @@ class SuggestionsTest {
         reopened.refresh()
         assertEquals(2, asked.size)
         assertEquals(setOf(LinkKind.RECIPE), reopened.state.value.kinds)
+        assertEquals(setOf(Language.ENGLISH), reopened.state.value.languages)
+        assertEquals(Place.KERALA, reopened.state.value.place)
         assertEquals(listOf("Bread"), reopened.bySource(reopened.state.value).flatten().map { it.title })
         assertEquals(false, reopened.state.value.loading)
+    }
+
+    @Test fun readsTheNewestEpisodesOfShowsInTurn() {
+        fun episode(show: Long, name: String, date: String, rating: String = "Clean") =
+            """{"kind":"podcast-episode","collectionId":$show,"collectionName":"Show $show","trackName":"$name","releaseDate":"$date",
+            "contentAdvisoryRating":"$rating","trackViewUrl":"https://podcasts.apple.com/in/podcast/x/id$show?i=${name.hashCode()}&uo=4","artworkUrl600":"https://a.co/$show.jpg"}"""
+        val json = """{"resultCount":5,"results":[{"kind":"podcast","collectionId":1,"trackName":"Show 1"},
+            ${episode(1, "old", "2026-12-01")},${episode(1, "new", "2026-12-20")},${episode(1, "rude", "2026-12-21", "Explicit")},${episode(2, "other", "2026-11-01")}]}"""
+        val found = parseSuggestions(json, podcasts)
+        assertEquals(listOf("new", "other", "old"), found.map { it.title })
+        assertEquals("https://podcasts.apple.com/in/podcast/x/id1?i=${"new".hashCode()}", found.first().url)
+        assertEquals("Show 1", found.first().siteName)
+    }
+
+    @Test fun onlyChosenLanguagesAndTheOwnPlaceAreAsked() {
+        val chosen = suggestionSources("in").filter { it.suits(setOf(Language.ENGLISH, Language.TELUGU), Place.TELANGANA) }
+        assertEquals(setOf(Language.ENGLISH, Language.TELUGU), chosen.map { it.language }.toSet())
+        assertEquals(listOf("https://www.thenewsminute.com/api/v1/collections/telangana.rss"), chosen.map { it.url }.filter { "collections" in it })
+        assertEquals(LinkKind.entries.toSet() - LinkKind.OTHER, chosen.map { it.kind }.toSet())
+        val urls = suggestionSources("in").map { it.url }
+        assertEquals(urls.size, urls.toSet().size) // What was fetched is kept by address.
+    }
+
+    @Test fun titlesInAnotherLanguageAreLeftOut() {
+        assertTrue(Language.TELUGU.canRead("చికెన్ కర్రీ | Chicken Curry 😋 2027"))
+        assertTrue(Language.ENGLISH.canRead("Café – “A Dravidian Ayodhya”: 3 things"))
+        assertEquals(false, Language.ENGLISH.canRead("खीर | Rice Kheer"))
+        assertEquals(false, Language.TELUGU.canRead("चावल की खीर"))
+        assertTrue(Language.MARATHI.canRead("पनीर टिक्का"))
     }
 }

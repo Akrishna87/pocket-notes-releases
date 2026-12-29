@@ -5,7 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private val webUrl = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
 private val bareDomain = Regex("""(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#][^\s<>"]*)?""", RegexOption.IGNORE_CASE)
-private val trackingParams = setOf("fbclid", "gclid", "dclid", "msclkid", "igshid", "igsh", "mc_cid", "mc_eid")
+private val trackingParams = setOf("fbclid", "gclid", "dclid", "msclkid", "igshid", "igsh", "mc_cid", "mc_eid", "at_medium", "at_campaign")
 private val siHosts = listOf("youtube.com", "youtu.be", "spotify.com")
 
 /** Finds the first link in shared or typed text, such as "Try this: example.com/soup." */

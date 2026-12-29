@@ -13,11 +13,13 @@ import app.pocketnotes.data.BackupFiles
 import app.pocketnotes.data.ArticleBlock
 import app.pocketnotes.data.LINKS_TO_LEARN_FROM
 import app.pocketnotes.data.LinkCollection
+import app.pocketnotes.data.Language
 import app.pocketnotes.data.LinkKind
 import app.pocketnotes.data.LinkRepository
 import app.pocketnotes.data.NewLink
 import app.pocketnotes.data.OfflineArticles
 import app.pocketnotes.data.OfflineState
+import app.pocketnotes.data.Place
 import app.pocketnotes.data.RestoreResult
 import app.pocketnotes.data.SavedLink
 import app.pocketnotes.data.Suggestion
@@ -82,8 +84,14 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val a
             savedIds = links.associate { it.url to it.id },
             personal = atOpening.orEmpty().size >= LINKS_TO_LEARN_FROM,
             loading = state.loading,
+            taste = tasteSummary(state.languages, state.place),
+            hasSources = suggestions.hasSources(state),
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SuggestionList())
+
+    val suggestionState = suggestions.state
+
+    fun setTaste(languages: Set<Language>, place: Place) = suggestions.setTaste(languages, place)
 
     /** Called whenever the Suggestions screen comes to the front. */
     fun refreshSuggestions(force: Boolean) = run {
