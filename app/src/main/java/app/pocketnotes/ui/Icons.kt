@@ -18,6 +18,7 @@ object Icons {
     val Add = icon("M12 5v14M5 12h14", 2f)
     val Links = icon("M4 6h16M4 12h16M4 18h10", 1.6f)
     val Collection = icon("M4 8h16v12H4zM6.5 4.5h11", 1.6f)
+    val Suggestions = icon("M12 3.5l2.2 6.3l6.3 2.2l-6.3 2.2L12 20.5l-2.2-6.3L3.5 12l6.3-2.2z", 1.6f)
     val Cutlery = icon("M7 3v7a3 3 0 0 0 6 0V3M10 3v18M18 21V3c-3 2-3 8 0 10")
     val Headphones = icon("M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H4zM17 14h3v6h-3z")
     val Book = icon("M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1c3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14")

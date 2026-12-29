@@ -11,6 +11,7 @@ import app.pocketnotes.data.OfflineArticles
 import app.pocketnotes.data.PreviewFetcher
 import app.pocketnotes.data.PreviewWorker
 import app.pocketnotes.data.Reminders
+import app.pocketnotes.data.SuggestionStore
 import app.pocketnotes.data.UpdateChecker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,8 @@ class PocketNotesApp : Application() {
     val previewFetcher by lazy { PreviewFetcher(client) }
 
     val updateChecker by lazy { UpdateChecker(client, installedVersion = BuildConfig.VERSION_NAME) }
+
+    val suggestions by lazy { SuggestionStore(this, read = SuggestionStore.reader(client)) }
 
     val repository by lazy { LinkRepository(linkDao, database.collections(), requestPreview = { PreviewWorker.enqueue(this, it) }) }
 

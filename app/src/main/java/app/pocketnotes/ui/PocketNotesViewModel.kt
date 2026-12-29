@@ -11,22 +11,30 @@ import app.pocketnotes.PocketNotesApp
 import app.pocketnotes.data.AutoBackup
 import app.pocketnotes.data.BackupFiles
 import app.pocketnotes.data.ArticleBlock
+import app.pocketnotes.data.LINKS_TO_LEARN_FROM
+import app.pocketnotes.data.LinkCollection
 import app.pocketnotes.data.LinkKind
 import app.pocketnotes.data.LinkRepository
-import app.pocketnotes.data.LinkCollection
+import app.pocketnotes.data.NewLink
 import app.pocketnotes.data.OfflineArticles
 import app.pocketnotes.data.OfflineState
 import app.pocketnotes.data.RestoreResult
 import app.pocketnotes.data.SavedLink
+import app.pocketnotes.data.Suggestion
+import app.pocketnotes.data.SuggestionStore
 import app.pocketnotes.data.UnreadableBackupException
 import app.pocketnotes.data.UpdateChecker
 import app.pocketnotes.data.UpdateStatus
+import app.pocketnotes.data.arrangeSuggestions
 import app.pocketnotes.data.canBeOffline
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -55,9 +63,43 @@ fun List<SavedLink>.matching(query: String, kind: LinkKind?): List<SavedLink> {
     }
 }
 
-class PocketNotesViewModel(private val repository: LinkRepository, private val articles: OfflineArticles, private val backupFiles: BackupFiles, private val autoBackup: AutoBackup, private val updates: UpdateChecker) : ViewModel() {
+class PocketNotesViewModel(private val repository: LinkRepository, private val articles: OfflineArticles, private val backupFiles: BackupFiles, private val autoBackup: AutoBackup, private val updates: UpdateChecker, private val suggestions: SuggestionStore) : ViewModel() {
     val library: StateFlow<Library> = combine(repository.links, repository.collections, articles.states) { links, collections, offline -> Library(links, collections, offline, loaded = true) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Library())
+
+    /** The links as they were when Suggestions was opened, so that saving one does not shuffle the list under the finger. */
+    private val linksAtOpening = MutableStateFlow<List<SavedLink>?>(null)
+
+    private val arranged = combine(suggestions.state, linksAtOpening) { state, links ->
+        val saved = links.orEmpty()
+        val savedUrls = saved.mapTo(mutableSetOf()) { it.url }
+        state to if (links == null) emptyList() else arrangeSuggestions(suggestions.bySource(state), saved).filter { it.url !in savedUrls }
+    }
+
+    val suggestionList: StateFlow<SuggestionList> = combine(arranged, linksAtOpening, repository.links) { (state, items), atOpening, links ->
+        SuggestionList(
+            state.kinds, items,
+            savedIds = links.associate { it.url to it.id },
+            personal = atOpening.orEmpty().size >= LINKS_TO_LEARN_FROM,
+            loading = state.loading,
+        )
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SuggestionList())
+
+    /** Called whenever the Suggestions screen comes to the front. */
+    fun refreshSuggestions(force: Boolean) = run {
+        linksAtOpening.value = repository.links.first()
+        suggestions.refresh(force)
+    }
+
+    fun setSuggestedKind(kind: LinkKind, wanted: Boolean) {
+        suggestions.setKind(kind, wanted)
+        if (wanted) run { suggestions.refresh() }
+    }
+
+    fun saveSuggestion(suggestion: Suggestion, onSaved: () -> Unit) = run {
+        repository.save(NewLink(suggestion.url, sharedTitle = suggestion.title, kind = suggestion.kind))
+        onSaved()
+    }
 
     fun setDone(id: Long, done: Boolean) = run { repository.setDone(id, done) }
     fun setCollection(id: Long, collectionId: Long?) = run { repository.setCollection(id, collectionId) }
@@ -166,7 +208,7 @@ class PocketNotesViewModel(private val repository: LinkRepository, private val a
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as PocketNotesApp
-                PocketNotesViewModel(app.repository, app.offlineArticles, app.backupFiles, app.autoBackup, app.updateChecker)
+                PocketNotesViewModel(app.repository, app.offlineArticles, app.backupFiles, app.autoBackup, app.updateChecker, app.suggestions)
             }
         }
     }

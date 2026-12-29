@@ -64,6 +64,7 @@ private const val POCKETS = "collections"
 private const val POCKET = "collection/{id}"
 private const val DETAIL = "link/{id}"
 private const val READER = "read/{id}"
+private const val SUGGESTIONS = "suggestions"
 private const val SETTINGS = "settings"
 private const val BACKUP_TYPE = "application/json"
 
@@ -133,6 +134,17 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
                         onAutoBackup = { context.pickFile(chooseAutoBackupPlace, "pocket-notes-automatic-backup.json") },
                         onAutoBackupOff = viewModel::turnOffAutoBackup,
                         onUpdate = { context.openLink(it.downloadUrl) },
+                    )
+                }
+                composable(SUGGESTIONS) {
+                    val suggestions by viewModel.suggestionList.collectAsStateWithLifecycle()
+                    SuggestionsScreen(
+                        suggestions,
+                        onKind = viewModel::setSuggestedKind,
+                        onRefresh = viewModel::refreshSuggestions,
+                        onOpen = { context.openLink(it.url) },
+                        onSave = { viewModel.saveSuggestion(it) { scope.launch { snackbar.showSnackbar(savedMessage(null)) } } },
+                        onOpenSaved = { nav.navigate("link/$it") },
                     )
                 }
                 composable(POCKETS) {
@@ -211,6 +223,7 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
                 NavBar(
                     route,
                     onLinks = { nav.switchTo(LINKS) },
+                    onSuggestions = { nav.switchTo(SUGGESTIONS) },
                     onCollections = { if (route == POCKET) nav.popBackStack() else nav.switchTo(POCKETS) },
                     onSave = {
                         saveViewModel.start(collectionId = entry?.takeIf { route == POCKET }?.arguments?.getLong("id"))
@@ -276,20 +289,21 @@ private fun Context.openLink(url: String) {
 }
 
 @Composable
-private fun NavBar(route: String?, onLinks: () -> Unit, onCollections: () -> Unit, onSave: () -> Unit) {
+private fun NavBar(route: String?, onLinks: () -> Unit, onSuggestions: () -> Unit, onCollections: () -> Unit, onSave: () -> Unit) {
     val colors = AppTheme.colors
     Column(Modifier.background(colors.background)) {
         HorizontalDivider(color = colors.line)
         Row(Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            NavItem("Links", Icons.Links, route == LINKS, onLinks, Modifier.weight(1f))
+            NavItem("Links", Icons.Links, route == LINKS, onLinks, Modifier.weight(0.8f))
+            NavItem("Suggestions", Icons.Suggestions, route == SUGGESTIONS, onSuggestions, Modifier.weight(1.1f))
+            NavItem("Collections", Icons.Collection, route == POCKETS || route == POCKET, onCollections, Modifier.weight(1.1f))
             Row(
-                Modifier.size(104.dp, 46.dp).clip(Shapes.control).background(colors.ink).clickable(role = Role.Button, onClick = onSave),
+                Modifier.padding(start = 6.dp).size(88.dp, 46.dp).clip(Shapes.control).background(colors.ink).clickable(role = Role.Button, onClick = onSave),
                 Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
             ) {
                 Icon(Icons.Add, null, Modifier.size(18.dp), tint = colors.background)
                 Text("Save", style = Type.section, color = colors.background)
             }
-            NavItem("Collections", Icons.Collection, route == POCKETS || route == POCKET, onCollections, Modifier.weight(1f))
         }
     }
 }

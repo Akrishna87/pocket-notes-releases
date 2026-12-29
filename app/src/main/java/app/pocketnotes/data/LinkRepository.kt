@@ -12,6 +12,8 @@ data class NewLink(
     val collectionId: Long? = null,
     val note: String = "",
     val remindAt: Long? = null,
+    /** What it was suggested as. The page itself may still say otherwise. */
+    val kind: LinkKind? = null,
 )
 
 class LinkRepository(
@@ -35,7 +37,7 @@ class LinkRepository(
             url = new.url,
             title = new.sharedTitle?.trim()?.takeIf { it.isNotEmpty() } ?: site,
             siteName = site,
-            kind = guessKind(new.url),
+            kind = new.kind ?: guessKind(new.url),
             collectionId = new.collectionId,
             note = new.note.trim(),
             savedAt = now(),
