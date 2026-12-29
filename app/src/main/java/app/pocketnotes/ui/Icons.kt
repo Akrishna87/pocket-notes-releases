@@ -1,0 +1,38 @@
+package app.pocketnotes.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/** Line icons from the design, drawn on a 24 by 24 grid. */
+object Icons {
+    val Search = icon("M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16.5 16.5L21 21")
+    val Back = icon("M20 12H4M11 5l-7 7l7 7")
+    val Delete = icon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13")
+    val Edit = icon("M4 20l1-5L16 4l4 4L9 19zM13 7l4 4")
+    val Check = icon("M5 13l5 5L19 7", 3.2f)
+    val Add = icon("M12 5v14M5 12h14", 2f)
+    val Links = icon("M4 6h16M4 12h16M4 18h10", 1.6f)
+    val Collection = icon("M4 8h16v12H4zM6.5 4.5h11", 1.6f)
+    val Cutlery = icon("M7 3v7a3 3 0 0 0 6 0V3M10 3v18M18 21V3c-3 2-3 8 0 10")
+    val Headphones = icon("M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H4zM17 14h3v6h-3z")
+    val Book = icon("M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1c3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14")
+    val Play = icon("M7 4l13 8l-13 8z")
+    val Settings = icon("M10.4 5.2L10.6 2.5L13.4 2.5L13.6 5.2L15.7 6.0L17.7 4.3L19.7 6.3L18.0 8.3L18.8 10.4L21.5 10.6L21.5 13.4L18.8 13.6L18.0 15.7L19.7 17.7L17.7 19.7L15.7 18.0L13.6 18.8L13.4 21.5L10.6 21.5L10.4 18.8L8.3 18.0L6.3 19.7L4.3 17.7L6.0 15.7L5.2 13.6L2.5 13.4L2.5 10.6L5.2 10.4L6.0 8.3L4.3 6.3L6.3 4.3L8.3 6.0zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6", 1.6f)
+    val Link = icon("M11 8H8a4 4 0 0 0 0 8h3M13 8h3a4 4 0 0 1 0 8h-3M9 12h6")
+
+    private fun icon(path: String, strokeWidth: Float = 1.8f): ImageVector =
+        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .addPath(
+                pathData = addPathNodes(path),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = strokeWidth,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+            .build()
+}

@@ -1,0 +1,107 @@
+package app.pocketnotes.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.pocketnotes.PocketNotesApp
+import app.pocketnotes.data.LinkPreview
+import app.pocketnotes.data.LinkRepository
+import app.pocketnotes.data.NewLink
+import app.pocketnotes.data.NoPreviewException
+import app.pocketnotes.data.LinkCollection
+import app.pocketnotes.data.findUrl
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+data class Draft(
+    val text: String = "",
+    val sharedTitle: String? = null,
+    val url: String? = null,
+    val preview: LinkPreview? = null,
+    val looking: Boolean = false,
+    val alreadySaved: Boolean = false,
+    val collectionId: Long? = null,
+    val note: String = "",
+    val saving: Boolean = false,
+) {
+    val canSave get() = url != null && !alreadySaved && !saving
+}
+
+/** Backs the save sheet, both inside the app and when another app shares a link. */
+class SaveViewModel(
+    private val repository: LinkRepository,
+    private val fetchPreview: suspend (String) -> LinkPreview,
+) : ViewModel() {
+    private val _draft = MutableStateFlow(Draft())
+    val draft = _draft.asStateFlow()
+    val collections = repository.collections.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private var lookup: Job? = null
+
+    fun start(text: String = "", sharedTitle: String? = null, collectionId: Long? = null) {
+        lookup?.cancel()
+        _draft.value = Draft(sharedTitle = sharedTitle, collectionId = collectionId)
+        // A shared message may hold more than the link, so show only the link.
+        setText(findUrl(text) ?: text)
+    }
+
+    fun setText(text: String) {
+        val url = findUrl(text)
+        if (url == _draft.value.url) return _draft.update { it.copy(text = text) }
+        lookup?.cancel()
+        _draft.update { it.copy(text = text, url = url, preview = null, looking = url != null, alreadySaved = false) }
+        if (url != null) lookup = viewModelScope.launch { lookUp(url) }
+    }
+
+    fun setCollection(id: Long?) = _draft.update { it.copy(collectionId = id) }
+
+    fun setNote(note: String) = _draft.update { it.copy(note = note) }
+
+    fun createCollection(collection: LinkCollection) {
+        viewModelScope.launch { setCollection(repository.saveCollection(collection)) }
+    }
+
+    /** Calls back with the name of the collection the link went into, or null when it has none. */
+    fun save(onSaved: (collectionName: String?) -> Unit) {
+        val draft = _draft.value
+        if (!draft.canSave) return
+        _draft.update { it.copy(saving = true) }
+        lookup?.cancel()
+        viewModelScope.launch {
+            repository.save(NewLink(draft.url!!, draft.sharedTitle, draft.preview, draft.collectionId, draft.note))
+            onSaved(collections.value.find { it.id == draft.collectionId }?.name)
+        }
+    }
+
+    private suspend fun lookUp(url: String) {
+        if (repository.isSaved(url)) return _draft.update { it.copy(looking = false, alreadySaved = true) }
+        delay(TYPING_PAUSE_MS)
+        val preview = try {
+            fetchPreview(url)
+        } catch (_: IOException) {
+            null // Saving still works. The preview is fetched again in the background.
+        } catch (_: NoPreviewException) {
+            null
+        }
+        _draft.update { it.copy(looking = false, preview = preview) }
+    }
+
+    companion object {
+        private const val TYPING_PAUSE_MS = 350L
+
+        val Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as PocketNotesApp
+                SaveViewModel(app.repository, app.previewFetcher::fetch)
+            }
+        }
+    }
+}

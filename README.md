@@ -19,3 +19,34 @@ app first, because that deletes your saved links.
 ## Your links
 
 Your links are stored on your phone. To keep a copy, open **Settings** in the app and tap **Save a backup**.
+
+# For developers
+
+## Build
+
+You need JDK 21 and the Android SDK (platform 37.2).
+
+```sh
+./gradlew :app:testDebugUnitTest   # unit tests
+./gradlew :app:assembleDebug       # app/build/outputs/apk/debug
+```
+
+Release builds are signed when you pass `-PpocketNotesKeystore=<path>` and
+`-PpocketNotesKeystorePassword=<password>`. Always use the same key: Android only installs an update over
+the app, keeping its links, when the key matches.
+
+## Publish a version
+
+Raise `versionCode` and `versionName`, build a signed release, and in one commit replace `pocket-notes.apk` and set
+`version` in `latest.json`. The app reads `latest.json` and tells people about the new version.
+
+## Where things are
+
+- `data/`: the database, link clean-up, and reading previews from pages. `PreviewWorker` fills in previews
+  later when a link was saved offline.
+- `data/Backup.kt`: the backup file format. A new column on `SavedLink` also needs adding there.
+- `data/Updates.kt`: looks for a newer version in `latest.json`.
+- `ui/Theme.kt`: every colour, font, shape and kind style.
+- `ui/`: the screens. `ShareActivity` shows the save sheet over other apps.
+
+Fonts are Newsreader and Instrument Sans, under the SIL Open Font License (see `licenses/`).

@@ -1,0 +1,281 @@
+package app.pocketnotes.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import app.pocketnotes.BuildConfig
+import app.pocketnotes.data.LinkCollection
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+private const val LINKS = "links"
+private const val POCKETS = "collections"
+private const val POCKET = "collection/{id}"
+private const val DETAIL = "link/{id}"
+private const val SETTINGS = "settings"
+private const val BACKUP_TYPE = "application/json"
+
+/** Which collection the collection sheet is for: a new one, or the one with this id. */
+private const val NEW_POCKET = 0L
+
+@Composable
+fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) {
+    val library by viewModel.library.collectAsStateWithLifecycle()
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var saving by rememberSaveable { mutableStateOf(false) }
+    var editingCollection by rememberSaveable { mutableStateOf<Long?>(null) }
+    /** A collection made from a link's page takes that link straight away. */
+    var linkForNewCollection by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
+    val updateNotice by viewModel.updateNotice.collectAsStateWithLifecycle()
+    val backupMessage by viewModel.backupMessage.collectAsStateWithLifecycle()
+    val chooseBackupPlace = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_TYPE)) { it?.let(viewModel::backUp) }
+    val chooseBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(viewModel::restoreBackup) }
+    // Every file type, because some storage apps do not label a backup as JSON and would grey it out.
+    val restoreBackup = { context.pickFile(chooseBackup, arrayOf("*/*")) }
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.checkForUpdate()
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(backupMessage) {
+        backupMessage?.let {
+            snackbar.showSnackbar(it, duration = SnackbarDuration.Long)
+            viewModel.backupMessageShown()
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(AppTheme.colors.background)) {
+        Column {
+            NavHost(nav, startDestination = LINKS, modifier = Modifier.weight(1f)) {
+                composable(LINKS) { 
+                    LinksScreen(library, onOpen = { nav.navigate("link/$it") }, onSettings = { nav.navigate(SETTINGS) { launchSingleTop = true } },
+                        update = updateNotice, onUpdate = { context.openLink(it.downloadUrl) }, onUpdateLater = viewModel::hideUpdateNotice)
+                }
+                composable(SETTINGS) {
+                    SettingsScreen(
+                        BuildConfig.VERSION_NAME, updateStatus,
+                        canBackUp = library.links.isNotEmpty() || library.collections.isNotEmpty(),
+                        onBack = { nav.popBackStack() },
+                        onBackUp = { context.pickFile(chooseBackupPlace, "pocket-notes-${LocalDate.now()}.json") },
+                        onRestore = restoreBackup,
+                        onUpdate = { context.openLink(it.downloadUrl) },
+                    )
+                }
+                composable(POCKETS) {
+                    CollectionsScreen(library, onOpen = { nav.navigate("collection/$it") }, onNew = { editingCollection = NEW_POCKET })
+                }
+                composable(POCKET, listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
+                    val collection = library.collection(backStackEntry.arguments?.getLong("id"))
+                    if (collection != null) {
+                        CollectionScreen(
+                            collection, library.inCollection(collection.id),
+                            onBack = { nav.popBackStack() },
+                            onOpen = { nav.navigate("link/$it") },
+                            onEdit = { editingCollection = collection.id },
+                            onDelete = { viewModel.deleteCollection(collection.id) },
+                        )
+                    } else {
+                        LeaveIfGone(library, nav, POCKET)
+                    }
+                }
+                composable(DETAIL, listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
+                    val link = library.link(backStackEntry.arguments?.getLong("id") ?: 0)
+                    if (link != null) {
+                        DetailScreen(
+                            link, library.collections,
+                            DetailActions(
+                                back = { nav.popBackStack() },
+                                delete = {
+                                    viewModel.delete(link.id) { deleted ->
+                                        scope.launch {
+                                            val result = snackbar.showSnackbar("Link deleted", "Undo", duration = SnackbarDuration.Long)
+                                            if (result == SnackbarResult.ActionPerformed) viewModel.restore(deleted)
+                                        }
+                                    }
+                                },
+                                open = { context.openLink(link.url) },
+                                setDone = { viewModel.setDone(link.id, it) },
+                                setTitle = { viewModel.setTitle(link.id, it) },
+                                setNote = { viewModel.setNote(link.id, it) },
+                                setKind = { viewModel.setKind(link.id, it) },
+                                setCollection = { viewModel.setCollection(link.id, it) },
+                                newCollection = { linkForNewCollection = link.id; editingCollection = NEW_POCKET },
+                                toggleIngredient = { viewModel.toggleIngredient(link.id, it) },
+                                retryPreview = { viewModel.retryPreview(link.id) },
+                            ),
+                        )
+                    } else {
+                        LeaveIfGone(library, nav, DETAIL)
+                    }
+                }
+            }
+            if (route != DETAIL && route != SETTINGS) {
+                NavBar(
+                    route,
+                    onLinks = { nav.switchTo(LINKS) },
+                    onCollections = { if (route == POCKET) nav.popBackStack() else nav.switchTo(POCKETS) },
+                    onSave = {
+                        saveViewModel.start(collectionId = entry?.takeIf { route == POCKET }?.arguments?.getLong("id"))
+                        saving = true
+                    },
+                )
+            }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 92.dp)) { data ->
+            Toast(data.visuals.message, data.visuals.actionLabel, data::performAction)
+        }
+    }
+
+    if (saving) {
+        SaveSheet(saveViewModel, onDismiss = { saving = false }) { collectionName ->
+            saving = false
+            scope.launch { snackbar.showSnackbar(savedMessage(collectionName)) }
+        }
+    }
+    editingCollection?.let { id ->
+        fun close() {
+            editingCollection = null
+            linkForNewCollection = null
+        }
+        CollectionSheet(library.collection(id), onDismiss = ::close) { collection: LinkCollection ->
+            val linkId = linkForNewCollection
+            viewModel.saveCollection(collection) { savedId -> if (linkId != null) viewModel.setCollection(linkId, savedId) }
+            close()
+        }
+    }
+}
+
+fun savedMessage(collectionName: String?) = if (collectionName == null) "Link saved" else "Saved to $collectionName"
+
+/** Steps back once the link or collection on screen has been deleted. */
+@Composable
+private fun LeaveIfGone(library: Library, nav: NavHostController, route: String) {
+    LaunchedEffect(library.loaded) {
+        if (library.loaded && nav.currentDestination?.route == route) nav.popBackStack()
+    }
+}
+
+private fun NavHostController.switchTo(route: String) = navigate(route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+private fun <I> Context.pickFile(picker: ManagedActivityResultLauncher<I, *>, input: I) {
+    try {
+        picker.launch(input)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, "This phone has no app for choosing files", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun Context.openLink(url: String) {
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, "No app on this phone can open that link", Toast.LENGTH_LONG).show()
+    }
+}
+
+@Composable
+private fun NavBar(route: String?, onLinks: () -> Unit, onCollections: () -> Unit, onSave: () -> Unit) {
+    val colors = AppTheme.colors
+    Column(Modifier.background(colors.background)) {
+        HorizontalDivider(color = colors.line)
+        Row(Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            NavItem("Links", Icons.Links, route == LINKS, onLinks, Modifier.weight(1f))
+            Row(
+                Modifier.size(104.dp, 46.dp).clip(Shapes.control).background(colors.ink).clickable(role = Role.Button, onClick = onSave),
+                Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Add, null, Modifier.size(18.dp), tint = colors.background)
+                Text("Save", style = Type.section, color = colors.background)
+            }
+            NavItem("Collections", Icons.Collection, route == POCKETS || route == POCKET, onCollections, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun NavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val tint = if (selected) AppTheme.colors.ink else AppTheme.colors.sub
+    Column(modifier.heightIn(min = 52.dp).selectable(selected, role = Role.Tab, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, Modifier.padding(top = 4.dp).size(22.dp), tint = tint)
+        Text(label, Modifier.padding(top = 4.dp), style = Type.nav, color = tint)
+    }
+}
+
+@Composable
+private fun Toast(message: String, action: String?, onAction: () -> Unit) {
+    val colors = AppTheme.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.ink, Shapes.control).padding(start = 16.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(message, Modifier.weight(1f), style = Type.detail, color = colors.background)
+        if (action != null) {
+            Text(
+                action,
+                Modifier.clip(Shapes.control).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 14.dp, vertical = 11.dp),
+                style = Type.section, color = colors.background,
+            )
+        }
+    }
+}

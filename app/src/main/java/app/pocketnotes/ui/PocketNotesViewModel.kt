@@ -1,0 +1,134 @@
+package app.pocketnotes.ui
+
+import android.net.Uri
+import android.os.SystemClock
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import app.pocketnotes.PocketNotesApp
+import app.pocketnotes.data.BackupFiles
+import app.pocketnotes.data.LinkKind
+import app.pocketnotes.data.LinkRepository
+import app.pocketnotes.data.LinkCollection
+import app.pocketnotes.data.RestoreResult
+import app.pocketnotes.data.SavedLink
+import app.pocketnotes.data.UnreadableBackupException
+import app.pocketnotes.data.UpdateChecker
+import app.pocketnotes.data.UpdateStatus
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+/** Everything saved. [loaded] is false until the first read, so an empty state never flashes at launch. */
+data class Library(val links: List<SavedLink> = emptyList(), val collections: List<LinkCollection> = emptyList(), val loaded: Boolean = false) {
+    fun link(id: Long) = links.find { it.id == id }
+    fun collection(id: Long?) = collections.find { it.id == id }
+    fun inCollection(id: Long) = links.filter { it.collectionId == id }
+}
+
+fun List<SavedLink>.matching(query: String, kind: LinkKind?): List<SavedLink> {
+    val words = query.lowercase().split(' ').filter { it.isNotEmpty() }
+    return filter { link ->
+        (kind == null || link.kind == kind) && words.all { word ->
+            sequenceOf(link.title, link.siteName, link.note, link.author, link.description, link.url, link.kind.style.plural)
+                .any { it != null && word in it.lowercase() }
+        }
+    }
+}
+
+class PocketNotesViewModel(private val repository: LinkRepository, private val backupFiles: BackupFiles, private val updates: UpdateChecker) : ViewModel() {
+    val library: StateFlow<Library> = combine(repository.links, repository.collections) { links, collections -> Library(links, collections, loaded = true) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Library())
+
+    fun setDone(id: Long, done: Boolean) = run { repository.setDone(id, done) }
+    fun setCollection(id: Long, collectionId: Long?) = run { repository.setCollection(id, collectionId) }
+    fun setKind(id: Long, kind: LinkKind) = run { repository.setKind(id, kind) }
+    fun setTitle(id: Long, title: String) = run { repository.setTitle(id, title) }
+    fun setNote(id: Long, note: String) = run { repository.setNote(id, note) }
+    fun toggleIngredient(id: Long, position: Int) = run { repository.toggleIngredient(id, position) }
+    fun retryPreview(id: Long) = run { repository.retryPreview(id) }
+    fun restore(link: SavedLink) = run { repository.restore(link) }
+    fun deleteCollection(id: Long) = run { repository.deleteCollection(id) }
+    fun saveCollection(collection: LinkCollection, onSaved: (Long) -> Unit = {}) = run { onSaved(repository.saveCollection(collection)) }
+    fun delete(id: Long, onDeleted: (SavedLink) -> Unit) = run { repository.delete(id)?.let(onDeleted) }
+
+    private val _updateStatus = MutableStateFlow<UpdateStatus?>(null)
+    private val updateNoticeHidden = MutableStateFlow(false)
+    private var lastUpdateCheck: Long? = null
+
+    /** Null until it is known. */
+    val updateStatus = _updateStatus.asStateFlow()
+
+    /** The update to announce on the Links screen. "Later" hides it until the app is next started. */
+    val updateNotice = combine(_updateStatus, updateNoticeHidden) { status, hidden ->
+        (status as? UpdateStatus.Available)?.update?.takeUnless { hidden }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun hideUpdateNotice() {
+        updateNoticeHidden.value = true
+    }
+
+    /** Called whenever the app comes to the front, and asks at most every few hours once it has an answer. */
+    fun checkForUpdate() {
+        val now = SystemClock.elapsedRealtime()
+        if (lastUpdateCheck?.let { now - it < UPDATE_CHECK_INTERVAL_MS } == true) return
+        lastUpdateCheck = now
+        run { updates.check().let { if (it != null) _updateStatus.value = it else lastUpdateCheck = null } }
+    }
+
+    private val _backupMessage = MutableStateFlow<String?>(null)
+
+    /** How the last backup or restore went, until it has been shown. */
+    val backupMessage = _backupMessage.asStateFlow()
+
+    fun backupMessageShown() {
+        _backupMessage.value = null
+    }
+
+    fun backUp(to: Uri) = run {
+        _backupMessage.value = try {
+            "Backed up ${countLinks(backupFiles.backUp(to))}"
+        } catch (_: IOException) {
+            "The backup couldn't be saved. Try another place."
+        }
+    }
+
+    fun restoreBackup(from: Uri) = run {
+        _backupMessage.value = try {
+            restoredMessage(backupFiles.restore(from))
+        } catch (_: IOException) {
+            "That file couldn't be opened. Try again."
+        } catch (e: UnreadableBackupException) {
+            if (e.fromNewerApp) "Update Pocket Notes to restore this backup" else "That file isn't a Pocket Notes backup"
+        }
+    }
+
+    private fun run(block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+
+    companion object {
+        private const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+
+        val Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as PocketNotesApp
+                PocketNotesViewModel(app.repository, app.backupFiles, app.updateChecker)
+            }
+        }
+    }
+}
+
+fun restoredMessage(result: RestoreResult): String = when {
+    result.added == 0 && result.alreadyHere == 0 -> "That backup has no links in it"
+    result.added == 0 -> "Every link in that backup is already here"
+    result.alreadyHere == 0 -> "Restored ${countLinks(result.added)}"
+    else -> "Restored ${countLinks(result.added)}. ${result.alreadyHere} already here."
+}
