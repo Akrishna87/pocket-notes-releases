@@ -50,11 +50,14 @@ fun guessKind(url: String): LinkKind {
 
 enum class OpenPlace { IN_APP, OTHER_APP, OTHER_APP_IF_INSTALLED }
 
+private val alwaysInApp = listOf("twitter.com", "x.com", "t.co")
+
 /**
- * Pages and videos open inside the app. Podcasts go to their own app, because sound here stops when the screen turns off.
+ * Pages, videos and Twitter posts open inside the app. Podcasts go to their own app, because sound here stops when the screen turns off.
  * Anything else, such as a map or an Instagram post, opens in its own app if the phone has one.
  */
 fun placeToOpen(url: String, kind: LinkKind): OpenPlace = when {
+    url.toHttpUrlOrNull()?.let { parsed -> alwaysInApp.any(parsed::isOn) } == true -> OpenPlace.IN_APP
     guessKind(url) == LinkKind.VIDEO || kind == LinkKind.ARTICLE || kind == LinkKind.RECIPE -> OpenPlace.IN_APP
     kind == LinkKind.PODCAST -> OpenPlace.OTHER_APP
     else -> OpenPlace.OTHER_APP_IF_INSTALLED

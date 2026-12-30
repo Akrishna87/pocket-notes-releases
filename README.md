@@ -35,7 +35,7 @@ arrow in the list marks the ones that are ready. Some sites don't allow it, and 
 
 ## Browser
 
-Articles, recipes and YouTube videos open inside the app. Tap the arrow at the top right to open a page in another app
+Articles, recipes, YouTube videos and Twitter (X) posts open inside the app. Tap the arrow at the top right to open a page in another app
 instead. Podcasts open in your podcast app, so that they keep playing when the screen is off.
 
 ## Suggestions
