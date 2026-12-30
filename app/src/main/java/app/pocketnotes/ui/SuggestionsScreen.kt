@@ -7,24 +7,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -57,40 +60,37 @@ fun SuggestionsScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
-    StatusBarIcons()
+    StatusBarIcons(dark = false)
     LifecycleResumeEffect(Unit) {
         onRefresh(false)
         onPauseOrDispose {}
     }
     val content = @Composable {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
             item(key = "header") {
-                Column(Modifier.padding(start = Gutter, end = Gutter, top = 20.dp, bottom = 18.dp)) {
-                    Text("Suggestions", Modifier.semantics { heading() }, style = Type.screen, color = colors.ink)
+                ScreenHeader(
+                    "Suggestions",
+                    overlap = { KindTiles(suggestedKinds, { it in list.kinds }, { onKind(it, it !in list.kinds) }, several = true) },
+                ) {
                     Text(
                         if (list.personal) "Based on what you save. This stays on your phone." else "Pick what you like, and save anything you want to keep.",
-                        Modifier.padding(top = 8.dp, bottom = 18.dp), style = Type.body, color = colors.sub,
+                        style = Type.detail, color = colors.onHeaderSub,
                     )
-                    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        Text(list.taste, Modifier.weight(1f), style = Type.detail, color = colors.ink)
-                        Chip("Change", false, onTaste)
-                    }
-                    ChipFlow {
-                        suggestedKinds.forEach { kind ->
-                            val chosen = kind in list.kinds
-                            Chip(kind.style.plural, chosen, { onKind(kind, !chosen) })
-                        }
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                        Text(list.taste, Modifier.weight(1f), style = Type.section, color = colors.onHeader)
+                        HeaderChip("Change", onTaste)
                     }
                 }
+                Spacer(Modifier.height(14.dp))
             }
             if (list.items.isEmpty()) {
                 item(key = "empty") {
                     when {
-                        list.kinds.isEmpty() -> EmptyState("What do you like?", "Pick one or more types above to see suggestions.")
-                        !list.hasSources -> EmptyState("Nothing for this choice yet", "Pick another type above, or change your languages.")
-                        list.loading -> EmptyState("Finding suggestions", "This takes a few seconds.")
+                        list.kinds.isEmpty() -> EmptyState("What do you like?", "Pick one or more types above to see suggestions.", icon = Icons.Suggestions)
+                        !list.hasSources -> EmptyState("Nothing for this choice yet", "Pick another type above, or change your languages.", icon = Icons.Suggestions)
+                        list.loading -> EmptyState("Finding suggestions", "This takes a few seconds.", icon = Icons.Suggestions)
                         else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            EmptyState("No suggestions right now", "Check your internet connection and try again.", Modifier.padding(bottom = 0.dp))
+                            EmptyState("No suggestions right now", "Check your internet connection and try again.", icon = Icons.Suggestions)
                             BigButton("Try again", { onRefresh(true) }, quiet = true)
                         }
                     }
@@ -105,26 +105,47 @@ fun SuggestionsScreen(
             }
         }
     }
-    val frame = modifier.fillMaxSize().background(colors.background).statusBarsPadding()
+    val frame = modifier.fillMaxSize().background(colors.background).clockStrip()
     // With nothing chosen there is nothing to refresh.
-    if (list.kinds.isEmpty()) Box(frame) { content() } else PullToRefreshBox(list.loading, { onRefresh(true) }, frame) { content() }
+    if (list.kinds.isEmpty()) Box(frame) { content() } else {
+        val pull = rememberPullToRefreshState()
+        PullToRefreshBox(
+            list.loading, { onRefresh(true) }, frame, pull,
+            indicator = { PullToRefreshDefaults.Indicator(pull, list.loading, Modifier.align(Alignment.TopCenter).statusBarsPadding(), containerColor = colors.sheet, color = colors.onSoft) },
+        ) { content() }
+    }
 }
 
 @Composable
 private fun SuggestionRow(suggestion: Suggestion, saved: Boolean, onOpen: () -> Unit, onSave: () -> Unit) {
     val colors = AppTheme.colors
-    Column(Modifier.clickable(role = Role.Button, onClickLabel = suggestion.kind.style.open, onClick = onOpen).padding(horizontal = Gutter)) {
-        HorizontalDivider(color = colors.line)
-        Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), Arrangement.spacedBy(18.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(suggestion.title, style = Type.row, color = colors.ink, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
-                    Icon(suggestion.kind.style.icon, suggestion.kind.style.name, Modifier.size(15.dp), tint = colors.sub)
-                    Text(suggestion.siteName, style = Type.meta, color = colors.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Chip(if (saved) "Saved" else "Save", saved, onSave, Modifier.padding(top = 12.dp))
+    val style = suggestion.kind.style
+    Row(
+        Modifier.padding(horizontal = CardGutter, vertical = 5.dp).fillMaxWidth().card()
+            .clickable(role = Role.Button, onClickLabel = style.open, onClick = onOpen).padding(11.dp),
+        Arrangement.spacedBy(14.dp),
+    ) {
+        Thumbnail(suggestion.imageUrl, suggestion.kind, Modifier.size(104.dp))
+        Column(Modifier.weight(1f)) {
+            Text(suggestion.title, style = Type.row, color = colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Icon(style.icon, style.name, Modifier.size(15.dp), tint = style.strong)
+                Text(suggestion.siteName, Modifier.weight(1f), style = Type.meta, color = colors.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Photo(suggestion.imageUrl, Modifier.size(92.dp))
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth(), Alignment.CenterEnd) { SaveButton(saved, onSave) }
         }
+    }
+}
+
+@Composable
+private fun SaveButton(saved: Boolean, onClick: () -> Unit) {
+    val colors = AppTheme.colors
+    val ink = if (saved) colors.onPrimary else colors.onSoft
+    Row(
+        Modifier.heightIn(min = 44.dp).clip(Shapes.chip).background(if (saved) colors.primary else colors.soft).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 13.dp),
+        Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
+    ) {
+        Icon(if (saved) Icons.Check else Icons.Add, null, Modifier.size(15.dp), tint = ink)
+        Text(if (saved) "Saved" else "Save", style = Type.section, color = ink)
     }
 }

@@ -8,8 +8,10 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,7 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -62,8 +66,8 @@ import app.pocketnotes.data.LinkKind
 import app.pocketnotes.data.OpenPlace
 import app.pocketnotes.data.isImage
 import app.pocketnotes.data.placeToOpen
-import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 private const val LINKS = "links"
 private const val POCKETS = "collections"
@@ -115,6 +119,14 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
     // Every file type, because storage apps label a backup in different ways and would grey it out.
     val restoreBackup = { context.pickFile(chooseBackup, arrayOf("*/*")) }
 
+    val clipboard = LocalClipboard.current
+    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(SaveViewModel.MAX_IMAGES)) { images ->
+        if (images.isNotEmpty()) {
+            saveViewModel.startImages(images)
+            saving = true
+        }
+    }
+
     LifecycleResumeEffect(Unit) {
         viewModel.checkForUpdate()
         onPauseOrDispose {}
@@ -138,10 +150,28 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
     Box(Modifier.fillMaxSize().background(AppTheme.colors.background)) {
         Column {
             NavHost(nav, startDestination = LINKS, modifier = Modifier.weight(1f)) {
-                composable(LINKS) { 
-                    LinksScreen(library, onOpen = { nav.navigate("link/$it") }, onSettings = { nav.navigate(SETTINGS) { launchSingleTop = true } },
-                        update = updateNotice, onUpdate = { context.openLink(it.downloadUrl) }, onUpdateLater = viewModel::hideUpdateNotice,
-                        backupFailed = autoBackup.failed)
+                composable(LINKS) {
+                    val suggestions by viewModel.suggestionList.collectAsStateWithLifecycle()
+                    LinksScreen(
+                        library, suggestions.items.filter { it.url !in suggestions.savedIds }, updateNotice, autoBackup.failed,
+                        LinksActions(
+                            open = { nav.navigate("link/$it") },
+                            settings = { nav.navigate(SETTINGS) { launchSingleTop = true } },
+                            update = { context.openLink(it.downloadUrl) },
+                            updateLater = viewModel::hideUpdateNotice,
+                            paste = {
+                                scope.launch {
+                                    saveViewModel.start(clipboard.text(context))
+                                    saving = true
+                                }
+                            },
+                            chooseImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            restoreBackup = restoreBackup,
+                            loadSuggestions = { viewModel.refreshSuggestions(false) },
+                            openSuggestion = { nav.openPage(context, it.url, it.kind) },
+                            allSuggestions = { nav.switchTo(SUGGESTIONS) },
+                        ),
+                    )
                 }
                 composable(SETTINGS) {
                     SettingsScreen(
@@ -361,18 +391,19 @@ private fun Context.openLink(url: String) {
 @Composable
 private fun NavBar(route: String?, onLinks: () -> Unit, onSuggestions: () -> Unit, onCollections: () -> Unit, onSave: () -> Unit) {
     val colors = AppTheme.colors
-    Column(Modifier.background(colors.background)) {
+    Column(Modifier.background(colors.sheet)) {
         HorizontalDivider(color = colors.line)
-        Row(Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            NavItem("Links", Icons.Links, route == LINKS, onLinks, Modifier.weight(0.8f))
+        Row(Modifier.navigationBarsPadding().padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            NavItem("Links", Icons.Links, route == LINKS, onLinks, Modifier.weight(0.85f))
             NavItem("Suggestions", Icons.Suggestions, route == SUGGESTIONS, onSuggestions, Modifier.weight(1.1f))
             NavItem("Collections", Icons.Collection, route == POCKETS || route == POCKET, onCollections, Modifier.weight(1.1f))
             Row(
-                Modifier.padding(start = 6.dp).size(88.dp, 46.dp).clip(Shapes.control).background(colors.ink).clickable(role = Role.Button, onClick = onSave),
-                Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+                Modifier.padding(start = 6.dp).heightIn(min = 52.dp).clip(Shapes.control).background(colors.accent)
+                    .clickable(role = Role.Button, onClick = onSave).padding(start = 14.dp, end = 17.dp),
+                Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
             ) {
-                Icon(Icons.Add, null, Modifier.size(18.dp), tint = colors.background)
-                Text("Save", style = Type.section, color = colors.background)
+                Icon(Icons.Add, null, Modifier.size(19.dp), tint = colors.onAccent)
+                Text("Save", style = Type.button, color = colors.onAccent, maxLines = 1)
             }
         }
     }
@@ -380,27 +411,36 @@ private fun NavBar(route: String?, onLinks: () -> Unit, onSuggestions: () -> Uni
 
 @Composable
 private fun NavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val tint = if (selected) AppTheme.colors.ink else AppTheme.colors.sub
-    Column(modifier.heightIn(min = 52.dp).selectable(selected, role = Role.Tab, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null, Modifier.padding(top = 4.dp).size(22.dp), tint = tint)
-        Text(label, Modifier.padding(top = 4.dp), style = Type.nav, color = tint)
+    val colors = AppTheme.colors
+    val tint = if (selected) colors.onSoft else colors.sub
+    Column(
+        modifier.heightIn(min = 56.dp).clip(Shapes.control).selectable(selected, role = Role.Tab, onClick = onClick),
+        Arrangement.Center, Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(54.dp, 28.dp).background(if (selected) colors.soft else Color.Transparent, Shapes.round), Alignment.Center) {
+            Icon(icon, null, Modifier.size(21.dp), tint = tint)
+        }
+        Text(label, Modifier.padding(top = 3.dp), style = Type.nav, color = tint, maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
 private fun Toast(message: String, action: String?, onAction: () -> Unit) {
-    val colors = AppTheme.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.ink, Shapes.control).padding(start = 16.dp, end = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Ink, Shapes.control).padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(message, Modifier.weight(1f), style = Type.detail, color = colors.background)
+        Text(message, Modifier.weight(1f), style = Type.detail, color = Color.White)
         if (action != null) {
             Text(
                 action,
                 Modifier.clip(Shapes.control).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 14.dp, vertical = 11.dp),
-                style = Type.section, color = colors.background,
+                style = Type.section, color = AppTheme.colors.accent,
             )
         }
     }
 }
+
+/** What was last copied, or nothing. */
+suspend fun Clipboard.text(context: Context): String =
+    getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()

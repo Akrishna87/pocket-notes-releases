@@ -172,7 +172,7 @@ fun BrowserScreen(address: String, onClose: () -> Unit, onOpenElsewhere: (String
 
     BackHandler(canGoBack || (unsafe != null && web.url != null)) { if (unsafe != null) unsafe = null else web.goBack() }
     StatusBarIcons()
-    Box(Modifier.fillMaxSize().background(colors.background)) {
+    Box(Modifier.fillMaxSize().background(colors.sheet)) {
         Column(Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIconButton(Icons.Close, "Close", onClose, fill = Color.Transparent, ink = colors.ink)
@@ -183,9 +183,9 @@ fun BrowserScreen(address: String, onClose: () -> Unit, onOpenElsewhere: (String
                 }
                 RoundIconButton(Icons.OpenElsewhere, "Open in another app", { onOpenElsewhere(unsafe ?: page) }, fill = Color.Transparent, ink = colors.ink)
             }
-            Box(Modifier.fillMaxWidth().height(2.dp)) {
+            Box(Modifier.fillMaxWidth().height(3.dp)) {
                 HorizontalDivider(Modifier.align(Alignment.BottomStart), color = colors.line)
-                if (progress < 1f) Box(Modifier.fillMaxWidth(progress).height(2.dp).background(colors.ink))
+                if (progress < 1f) Box(Modifier.fillMaxWidth(progress).height(3.dp).background(colors.accent))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AndroidView({ web }, Modifier.fillMaxSize().clipToBounds())
@@ -193,7 +193,7 @@ fun BrowserScreen(address: String, onClose: () -> Unit, onOpenElsewhere: (String
                     Column(Modifier.fillMaxSize().background(colors.background), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (unsafe != null) EmptyState("This page isn't safe to open", "The site couldn't prove that it is the real one.")
                         else EmptyState("This page didn't open", "Check your internet connection and try again, or open it in another app.")
-                        BigButton("Try again", { web.loadUrl(unsafe ?: page) }, quiet = true)
+                        BigButton("Try again", { web.loadUrl(unsafe ?: page) })
                     }
                 }
             }

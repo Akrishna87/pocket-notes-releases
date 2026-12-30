@@ -111,12 +111,9 @@ fun SaveForm(
                         Text(
                             "Paste",
                             Modifier.clickable(role = Role.Button) {
-                                scope.launch {
-                                    clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }
-                                        ?.getItemAt(0)?.coerceToText(context)?.let { onText(it.toString().trim()) }
-                                }
+                                scope.launch { clipboard.text(context).takeIf { it.isNotEmpty() }?.let(onText) }
                             }.padding(horizontal = 6.dp),
-                            style = Type.section, color = colors.ink,
+                            style = Type.section, color = colors.onSoft,
                         )
                     }
                 },
@@ -142,7 +139,7 @@ fun SaveForm(
         ReminderPicker(draft.remindAt, onReminder)
         BigButton(
             if (draft.alreadySaved) "Already saved" else "Save",
-            onSave, Modifier.fillMaxWidth().padding(top = 18.dp), enabled = draft.canSave,
+            onSave, Modifier.fillMaxWidth().padding(top = 18.dp), enabled = draft.canSave, saves = true,
         )
     }
 }
@@ -170,7 +167,7 @@ private fun ChosenImages(draft: Draft, onTitle: (String) -> Unit, onImages: () -
 private fun FoundLink(draft: Draft, url: String) {
     val kind = draft.preview?.kind?.takeIf { it != LinkKind.OTHER } ?: guessKind(url)
     Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Photo(draft.preview?.imageUrl, Modifier.size(96.dp))
+        Thumbnail(draft.preview?.imageUrl, kind, Modifier.size(96.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 draft.preview?.title ?: draft.sharedTitle?.takeIf { it.isNotBlank() } ?: siteNameOf(url),

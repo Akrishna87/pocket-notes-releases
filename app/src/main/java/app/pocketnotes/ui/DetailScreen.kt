@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -83,51 +85,67 @@ class DetailActions(
 fun DetailScreen(link: SavedLink, offline: OfflineState?, collections: List<LinkCollection>, actions: DetailActions, modifier: Modifier = Modifier) {
     val colors = AppTheme.colors
     val scroll = rememberScrollState()
-    val photoEnd = with(LocalDensity.current) { (PhotoHeight - 48.dp).roundToPx() }
-    val underPhoto by remember(link.imageUrl) { derivedStateOf { link.imageUrl != null && !link.isImage && scroll.value < photoEnd } }
-    StatusBarIcons(dark = !underPhoto && !colors.isDark)
     val clockStrip = WindowInsets.statusBars
+    val density = LocalDensity.current
+    val hasPhoto = link.imageUrl != null
+    val underHero by remember(link.imageUrl) {
+        derivedStateOf {
+            val end = with(density) { (if (hasPhoto) PhotoHeight - Overlap else TileHeight - Overlap).roundToPx() + if (hasPhoto) -clockStrip.getTop(this) else 0 }
+            !link.isImage && scroll.value < end
+        }
+    }
+    StatusBarIcons(dark = !(underHero && hasPhoto) && !colors.isDark)
     Column(
         modifier.fillMaxSize().background(colors.background).drawWithContent {
             drawContent()
-            // Once the photo has scrolled away, keep text from running behind the clock.
-            if (!underPhoto) drawRect(colors.background, size = Size(size.width, clockStrip.getTop(this).toFloat()))
+            // Once the picture has scrolled away, keep text from running behind the clock.
+            if (!underHero) drawRect(colors.background, size = Size(size.width, clockStrip.getTop(this).toFloat()))
         }.imePadding(),
     ) {
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             Hero(link, actions)
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 28.dp)) {
-                val (title, setTitle) = draftOf(link.title, actions.setTitle)
-                PlainField(
-                    title, setTitle, "Title", Modifier.fillMaxWidth().semantics { heading() }, Type.screen,
-                    keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-                Text(link.meta(), Modifier.padding(top = 10.dp), style = Type.detail, color = colors.sub)
-                PreviewStatus(link, actions.retryPreview)
-                if (link.previewState == PreviewState.READY) OfflineStatus(link, offline, actions)
-                link.description?.let { Text(it, Modifier.padding(top = 18.dp), style = Type.about, color = colors.ink) }
-                if (link.ingredients.isNotEmpty()) Ingredients(link, actions.toggleIngredient)
-
-                Section("Remind me")
-                ReminderPicker(link.remindAt, actions.setReminder)
-                Section("Your note")
-                val (note, setNote) = draftOf(link.note, actions.setNote)
-                Field(
-                    note, setNote, "Your note", Modifier.fillMaxWidth(), placeholder = "Why did you save this?",
-                    minLines = 3, singleLine = false,
-                    keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-                Section("Collection")
-                CollectionPicker(collections, link.collectionId, actions.setCollection, actions.newCollection)
-                if (!link.isImage) Section("Type")
-                if (!link.isImage) ChipFlow {
-                    LinkKind.entries.filter { it != LinkKind.IMAGE }.forEach { Chip(it.style.name, link.kind == it, { actions.setKind(it) }) }
+            // The page lies a little over the photo.
+            Column(
+                Modifier.layout { measurable, constraints ->
+                    val over = if (link.isImage) 0 else Overlap.roundToPx()
+                    val placed = measurable.measure(constraints)
+                    layout(placed.width, placed.height - over) { placed.place(0, -over) }
+                }.fillMaxWidth().background(colors.background, Shapes.sheet).padding(bottom = 20.dp),
+            ) {
+                Column(Modifier.padding(start = Gutter, end = Gutter, top = 22.dp, bottom = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        KindTile(link.kind, Modifier.size(34.dp), 18.dp, Shapes.chip)
+                        Text(link.meta(), Modifier.weight(1f), style = Type.detail, color = colors.sub)
+                    }
+                    val (title, setTitle) = draftOf(link.title, actions.setTitle)
+                    PlainField(
+                        title, setTitle, "Title", Modifier.fillMaxWidth().padding(top = 12.dp).semantics { heading() }, Type.title,
+                        keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    )
+                    link.description?.let { Text(it, Modifier.padding(top = 10.dp), style = Type.about, color = colors.sub) }
+                    PreviewStatus(link, actions.retryPreview)
+                    if (link.previewState == PreviewState.READY) OfflineStatus(link, offline, actions)
+                }
+                if (link.ingredients.isNotEmpty()) Section("Ingredients") { Ingredients(link, actions.toggleIngredient) }
+                Section("Remind me") { ReminderPicker(link.remindAt, actions.setReminder) }
+                Section("Your note") {
+                    val (note, setNote) = draftOf(link.note, actions.setNote)
+                    Field(
+                        note, setNote, "Your note", Modifier.fillMaxWidth(), placeholder = "Why did you save this?",
+                        minLines = 3, singleLine = false,
+                        keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    )
+                }
+                Section("Collection") { CollectionPicker(collections, link.collectionId, actions.setCollection, actions.newCollection) }
+                if (!link.isImage) Section("Type") {
+                    ChipFlow {
+                        LinkKind.entries.filter { it != LinkKind.IMAGE }.forEach { Chip(it.style.name, link.kind == it, { actions.setKind(it) }) }
+                    }
                 }
             }
         }
-        HorizontalDivider(color = colors.line)
         Row(
-            Modifier.background(colors.background).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+            Modifier.background(colors.sheet).navigationBarsPadding().padding(horizontal = CardGutter, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val style = link.kind.style
@@ -138,7 +156,11 @@ fun DetailScreen(link: SavedLink, offline: OfflineState?, collections: List<Link
     }
 }
 
-private val PhotoHeight = 330.dp
+private val PhotoHeight = 320.dp
+
+/** Stands in for the photo, below the clock. */
+private val TileHeight = 190.dp
+private val Overlap = 28.dp
 
 @Composable
 private fun Hero(link: SavedLink, actions: DetailActions) {
@@ -152,11 +174,15 @@ private fun Hero(link: SavedLink, actions: DetailActions) {
     val hasPhoto = link.imageUrl != null
     Box(Modifier.fillMaxWidth()) {
         if (hasPhoto) {
-            Photo(link.imageUrl, Modifier.fillMaxWidth().height(PhotoHeight), RectangleShape)
+            Thumbnail(link.imageUrl, link.kind, Modifier.fillMaxWidth().height(PhotoHeight), RectangleShape)
             // Any picture can sit behind the clock, so darken the strip under it.
             Box(Modifier.fillMaxWidth().height(72.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
+        } else {
+            Box(Modifier.background(link.kind.style.soft).statusBarsPadding()) {
+                KindTile(link.kind, Modifier.fillMaxWidth().height(TileHeight).padding(bottom = Overlap), 64.dp, RectangleShape)
+            }
         }
-        HeroButtons(link, actions, onPhoto = hasPhoto)
+        HeroButtons(link, actions, onPhoto = true)
     }
 }
 
@@ -222,13 +248,16 @@ private fun StatusRow(message: String, action: String, onAction: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String) =
-    Text(title, Modifier.padding(top = 28.dp, bottom = 10.dp).semantics { heading() }, style = Type.section, color = AppTheme.colors.ink)
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.padding(start = CardGutter, end = CardGutter, top = 12.dp).fillMaxWidth().card().padding(16.dp)) {
+        Text(title, Modifier.padding(bottom = 12.dp).semantics { heading() }, style = Type.name, color = AppTheme.colors.ink)
+        content()
+    }
+}
 
 @Composable
 private fun Ingredients(link: SavedLink, onToggle: (Int) -> Unit) {
     val colors = AppTheme.colors
-    Section("Ingredients")
     link.ingredients.forEachIndexed { position, name ->
         val have = position in link.checkedIngredients
         Row(
@@ -237,13 +266,13 @@ private fun Ingredients(link: SavedLink, onToggle: (Int) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(20.dp).background(if (have) colors.ink else Color.Transparent, Shapes.tick)
-                    .border(1.5.dp, if (have) colors.ink else colors.sub, Shapes.tick),
+                Modifier.size(22.dp).background(if (have) colors.primary else Color.Transparent, Shapes.tick)
+                    .border(1.5.dp, if (have) colors.primary else colors.sub, Shapes.tick),
                 contentAlignment = Alignment.Center,
-            ) { if (have) Icon(Icons.Check, null, Modifier.size(13.dp), tint = colors.background) }
+            ) { if (have) Icon(Icons.Check, null, Modifier.size(13.dp), tint = colors.onPrimary) }
             Text(name, style = Type.body, color = if (have) colors.sub else colors.ink, textDecoration = if (have) TextDecoration.LineThrough else null)
         }
-        HorizontalDivider(color = colors.line)
+        if (position < link.ingredients.lastIndex) HorizontalDivider(color = colors.line)
     }
 }
 

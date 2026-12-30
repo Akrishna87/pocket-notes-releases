@@ -87,4 +87,4 @@ Raise `versionCode` and `versionName`, build a signed release, and in one commit
   `data/LinkUrl.kt` decides what opens in it.
 - `ui/`: the screens. `ShareActivity` shows the save sheet over other apps.
 
-Fonts are Newsreader and Instrument Sans, under the SIL Open Font License (see `licenses/`).
+Fonts are Figtree and Newsreader (for reading articles), under the SIL Open Font License (see `licenses/`).

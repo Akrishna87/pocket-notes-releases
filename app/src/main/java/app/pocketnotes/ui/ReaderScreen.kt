@@ -66,7 +66,7 @@ fun ReaderScreen(
 ) {
     val colors = AppTheme.colors
     StatusBarIcons()
-    Column(modifier.fillMaxSize().background(colors.background).statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.fillMaxSize().background(colors.sheet).statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIconButton(Icons.Back, "Back", onBack, Modifier.offset((-11).dp), Color.Transparent, colors.ink)
             Box(Modifier.weight(1f))
@@ -80,7 +80,7 @@ fun ReaderScreen(
             ),
         ) {
             item(contentType = "title") {
-                Text(link.title, Modifier.semantics { heading() }, style = Type.screen, color = colors.ink)
+                Text(link.title, Modifier.semantics { heading() }, style = Type.title, color = colors.ink)
                 Text(listOfNotNull(link.author, link.meta()).joinToString(" · "), Modifier.padding(top = 10.dp, bottom = 8.dp), style = Type.detail, color = colors.sub)
             }
             items(article, contentType = { it::class }) { block ->
@@ -122,20 +122,20 @@ private fun TextBlock(block: ArticleBlock.Text, onOpenLink: (String) -> Unit) {
             Modifier.padding(top = 16.dp).fillMaxWidth().background(colors.surface, Shapes.control).horizontalScroll(rememberScrollState()).padding(14.dp),
         ) { Text(text, style = Type.meta.copy(fontFamily = FontFamily.Monospace), color = colors.ink, softWrap = false) }
         TextStyle.QUOTE -> Row(Modifier.padding(top = 16.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.width(2.dp).fillMaxHeight().background(colors.ink))
-            if (block.depth == 0) Text(text, style = Type.about, color = colors.sub)
-            else Marked(block.marker) { Text(text, style = Type.about, color = colors.sub) }
+            Box(Modifier.width(3.dp).fillMaxHeight().background(colors.accent, Shapes.round))
+            if (block.depth == 0) Text(text, style = Type.reading, color = colors.sub)
+            else Marked(block.marker) { Text(text, style = Type.reading, color = colors.sub) }
         }
         TextStyle.PARAGRAPH ->
-            if (block.depth == 0) Text(text, Modifier.padding(top = 16.dp), style = Type.about, color = colors.ink)
-            else Box(indent.padding(top = 10.dp)) { Marked(block.marker) { Text(text, style = Type.about, color = colors.ink) } }
+            if (block.depth == 0) Text(text, Modifier.padding(top = 16.dp), style = Type.reading, color = colors.ink)
+            else Box(indent.padding(top = 10.dp)) { Marked(block.marker) { Text(text, style = Type.reading, color = colors.ink) } }
     }
 }
 
 /** A list item. Without a marker it is a later paragraph of the item above, and lines up with it. */
 @Composable
 private fun Marked(marker: String?, content: @Composable () -> Unit) = Row {
-    Text(marker.orEmpty(), Modifier.widthIn(min = 24.dp).padding(end = 6.dp), style = Type.about, color = AppTheme.colors.sub)
+    Text(marker.orEmpty(), Modifier.widthIn(min = 24.dp).padding(end = 6.dp), style = Type.reading, color = AppTheme.colors.sub)
     content()
 }
 
