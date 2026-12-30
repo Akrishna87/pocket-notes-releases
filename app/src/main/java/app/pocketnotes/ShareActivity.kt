@@ -21,7 +21,7 @@ class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty() // Some apps share styled text.
         val images = sharedImages()
         if (images.isEmpty() && findUrl(text) == null) {
             Toast.makeText(this, "There's no link or image in that to save", Toast.LENGTH_LONG).show()
@@ -30,7 +30,7 @@ class ShareActivity : ComponentActivity() {
         }
         if (savedInstanceState == null || viewModel.draft.value.isEmpty) {
             if (images.isNotEmpty()) viewModel.startImages(images, note = text)
-            else viewModel.start(text, sharedTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT))
+            else viewModel.start(text, sharedTitle = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString())
         }
         setContent {
             PocketNotesTheme {

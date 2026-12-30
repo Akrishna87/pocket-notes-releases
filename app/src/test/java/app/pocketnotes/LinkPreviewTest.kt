@@ -3,6 +3,7 @@ package app.pocketnotes
 import app.pocketnotes.data.LinkKind
 import app.pocketnotes.data.parseOEmbed
 import app.pocketnotes.data.parsePreview
+import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -13,6 +14,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = android.app.Application::class)
 class LinkPreviewTest {
+    private fun parsePreview(html: String, url: String) = parsePreview(Jsoup.parse(html, url))
+
     @Test fun readsRecipeEvenWhenThePageAlsoHasAnArticle() {
         val preview = parsePreview(
             """<html><head><title>Fallback</title>

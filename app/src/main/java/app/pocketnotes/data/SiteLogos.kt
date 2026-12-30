@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Document
 import java.io.File
@@ -49,7 +50,7 @@ class SiteLogos(
                 val waiting = unreachable[site]?.let { now() - it < OFFLINE_PAUSE_MS } == true
                 if (!stored && !waiting) {
                     try {
-                        val logo = atOnce.withPermit { find("https://${address.host}/") }
+                        val logo = atOnce.withPermit { find(HttpUrl.Builder().scheme("https").host(address.host).build().toString()) }
                         folder.mkdirs()
                         // A half-written file must never look like a logo.
                         val part = File(folder, "$site.part")

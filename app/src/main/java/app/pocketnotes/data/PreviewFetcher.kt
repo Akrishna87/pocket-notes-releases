@@ -8,6 +8,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import org.json.JSONException
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import java.io.IOException
@@ -21,13 +22,19 @@ class PreviewFetcher(private val client: OkHttpClient) {
     suspend fun fetch(url: String): LinkPreview = withContext(Dispatchers.IO) {
         val page = secure(url)
         oEmbedAddress(page)?.let { address ->
-            get(address) { return@withContext parseOEmbed(it.limitedText(), url) }
+            get(address) {
+                try {
+                    return@withContext parseOEmbed(it.limitedText(), url)
+                } catch (_: JSONException) {
+                    throw IOException("Not JSON") // A Wi-Fi sign-in page, for example.
+                }
+            }
         }
         get(page) { response ->
             val type = response.body.contentType()
             when {
                 type == null || type.subtype.contains("html") ->
-                    parsePreview(response.limitedText(), response.request.url.toString())
+                    parsePreview(response.document())
                 type.type == "image" -> LinkPreview(imageUrl = page.toString())
                 else -> LinkPreview()
             }
@@ -39,8 +46,7 @@ class PreviewFetcher(private val client: OkHttpClient) {
         get(secure(url)) { response ->
             val type = response.body.contentType()
             if (type != null && !type.subtype.contains("html")) throw NoPreviewException("Not a page: $type")
-            // Without a character set in the answer, jsoup looks for one in the page.
-            Jsoup.parse(response.peekBody(MAX_BYTES).byteStream(), type?.charset()?.name(), response.request.url.toString())
+            response.document()
         }
     }
 
@@ -68,6 +74,10 @@ class PreviewFetcher(private val client: OkHttpClient) {
             }
         }
     }
+
+    /** Without a character set in the answer, jsoup looks for one in the page. */
+    private fun Response.document(): Document =
+        Jsoup.parse(peekBody(MAX_BYTES).byteStream(), body.contentType()?.charset()?.name(), request.url.toString())
 
     private fun Response.limitedText(): String = peekBody(MAX_BYTES).string()
 

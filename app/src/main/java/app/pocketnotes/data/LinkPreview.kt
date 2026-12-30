@@ -23,10 +23,9 @@ data class LinkPreview(
 )
 
 /** Reads Open Graph tags first, then schema.org data, then plain HTML. */
-fun parsePreview(html: String, url: String): LinkPreview {
-    val doc = Jsoup.parse(html, url)
+fun parsePreview(doc: Document): LinkPreview {
     val (statedKind, data) = doc.mainStructuredData()
-    val kind = statedKind ?: guessKind(url).takeIf { it != LinkKind.OTHER } ?: doc.openGraphKind()
+    val kind = statedKind ?: guessKind(doc.location()).takeIf { it != LinkKind.OTHER } ?: doc.openGraphKind()
     return LinkPreview(
         title = doc.meta("og:title", "twitter:title") ?: data?.text("headline", "name") ?: doc.title().orNull(),
         description = doc.meta("og:description", "twitter:description", "description")
