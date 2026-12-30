@@ -1,7 +1,6 @@
 package app.pocketnotes.ui
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -19,6 +18,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -219,7 +219,7 @@ private fun createWebView(context: Context, pages: WebViewClient, chrome: WebChr
 
 @Composable
 private fun FullScreen(video: FullScreenVideo, sideways: Boolean, onLeave: () -> Unit) {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     BackHandler(onBack = onLeave)
     DisposableEffect(video) {
         val window = activity?.window
@@ -242,18 +242,8 @@ private fun FullScreen(video: FullScreenVideo, sideways: Boolean, onLeave: () ->
  * names one and the app it wants is missing.
  */
 private fun openApp(context: Context, link: Uri): String? {
-    if (link.scheme?.lowercase() in setOf("file", "content", "javascript", "data", "blob")) return null
-    val intent = try {
-        Intent.parseUri(link.toString(), Intent.URI_INTENT_SCHEME)
-    } catch (_: URISyntaxException) {
-        return null
-    }
+    val intent = appIntent(link) ?: return null
     val instead = intent.getStringExtra("browser_fallback_url")?.takeIf { it.toUri().scheme?.lowercase() in setOf("http", "https") }
-    // A page may only open what other apps offer to every web page.
-    intent.addCategory(Intent.CATEGORY_BROWSABLE)
-    intent.component = null
-    intent.selector = null
-    intent.flags = 0
     return try {
         context.startActivity(intent)
         null
@@ -262,4 +252,25 @@ private fun openApp(context: Context, link: Uri): String? {
     } catch (_: SecurityException) {
         null
     }
+}
+
+private val notForApps = setOf("file", "content", "javascript", "data", "blob")
+
+/** What a link in a page asks other apps for, or null when a page may not ask that or the link is broken. */
+internal fun appIntent(link: Uri): Intent? {
+    val intent = try {
+        Intent.parseUri(link.toString(), Intent.URI_INTENT_SCHEME)
+    } catch (_: URISyntaxException) {
+        return null
+    } catch (_: IllegalArgumentException) {
+        return null // A number in it that isn't one.
+    }
+    // An intent: link can hide another address, and Android stops an app that passes on a file: one.
+    if (intent.scheme?.lowercase() in notForApps) return null
+    // A page may only open what other apps offer to every web page.
+    intent.addCategory(Intent.CATEGORY_BROWSABLE)
+    intent.component = null
+    intent.selector = null
+    intent.flags = 0
+    return intent
 }
