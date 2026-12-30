@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -90,11 +91,11 @@ fun DetailScreen(link: SavedLink, offline: OfflineState?, collections: List<Link
     val hasPhoto = link.imageUrl != null
     val underHero by remember(link.imageUrl) {
         derivedStateOf {
-            val end = with(density) { (if (hasPhoto) PhotoHeight - Overlap else TileHeight - Overlap).roundToPx() + if (hasPhoto) -clockStrip.getTop(this) else 0 }
+            val end = with(density) { (if (hasPhoto) PhotoHeight - Overlap else CoverHeight - Overlap).roundToPx() - if (hasPhoto) clockStrip.getTop(this) else 0 }
             !link.isImage && scroll.value < end
         }
     }
-    StatusBarIcons(dark = !(underHero && hasPhoto) && !colors.isDark)
+    StatusBarIcons(dark = !underHero && !colors.isDark)
     Column(
         modifier.fillMaxSize().background(colors.background).drawWithContent {
             drawContent()
@@ -110,7 +111,7 @@ fun DetailScreen(link: SavedLink, offline: OfflineState?, collections: List<Link
                     val over = if (link.isImage) 0 else Overlap.roundToPx()
                     val placed = measurable.measure(constraints)
                     layout(placed.width, placed.height - over) { placed.place(0, -over) }
-                }.fillMaxWidth().background(colors.background, Shapes.sheet).padding(bottom = 20.dp),
+                }.aboveTravel().fillMaxWidth().background(colors.background, Shapes.sheet).padding(bottom = 20.dp),
             ) {
                 Column(Modifier.padding(start = Gutter, end = Gutter, top = 22.dp, bottom = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -145,7 +146,7 @@ fun DetailScreen(link: SavedLink, offline: OfflineState?, collections: List<Link
             }
         }
         Row(
-            Modifier.background(colors.sheet).navigationBarsPadding().padding(horizontal = CardGutter, vertical = 12.dp),
+            Modifier.aboveTravel().background(colors.sheet).navigationBarsPadding().padding(horizontal = CardGutter, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val style = link.kind.style
@@ -158,8 +159,8 @@ fun DetailScreen(link: SavedLink, offline: OfflineState?, collections: List<Link
 
 private val PhotoHeight = 320.dp
 
-/** Stands in for the photo, below the clock. */
-private val TileHeight = 190.dp
+/** Below the clock. */
+private val CoverHeight = 210.dp
 private val Overlap = 28.dp
 
 @Composable
@@ -174,13 +175,12 @@ private fun Hero(link: SavedLink, actions: DetailActions) {
     val hasPhoto = link.imageUrl != null
     Box(Modifier.fillMaxWidth()) {
         if (hasPhoto) {
-            Thumbnail(link.imageUrl, link.kind, Modifier.fillMaxWidth().height(PhotoHeight), RectangleShape)
+            Thumbnail(link.imageUrl, link.cover, Modifier.travels(link.id).fillMaxWidth().height(PhotoHeight), RectangleShape)
             // Any picture can sit behind the clock, so darken the strip under it.
             Box(Modifier.fillMaxWidth().height(72.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
         } else {
-            Box(Modifier.background(link.kind.style.soft).statusBarsPadding()) {
-                KindTile(link.kind, Modifier.fillMaxWidth().height(TileHeight).padding(bottom = Overlap), 64.dp, RectangleShape)
-            }
+            val clock = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            Cover(link.cover, Modifier.travels(link.id).fillMaxWidth().height(clock + CoverHeight), RectangleShape)
         }
         HeroButtons(link, actions, onPhoto = true)
     }
@@ -188,7 +188,7 @@ private fun Hero(link: SavedLink, actions: DetailActions) {
 
 @Composable
 private fun HeroButtons(link: SavedLink, actions: DetailActions, onPhoto: Boolean) {
-    Row(Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Row(Modifier.aboveTravel().statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
         val fill = if (onPhoto) Color.White else AppTheme.colors.surface
         val ink = if (onPhoto) Ink else AppTheme.colors.ink
         RoundIconButton(Icons.Back, "Back", actions.back, fill = fill, ink = ink)
@@ -202,7 +202,7 @@ private fun HeroButtons(link: SavedLink, actions: DetailActions, onPhoto: Boolea
 private fun WholeImage(link: SavedLink, onOpen: () -> Unit) {
     val context = LocalContext.current
     var missing by remember(link.url) { mutableStateOf(false) }
-    val place = Modifier.fillMaxWidth().background(AppTheme.colors.surface)
+    val place = Modifier.travels(link.id).fillMaxWidth().background(AppTheme.colors.surface)
     if (missing) {
         Box(place.height(PhotoHeight), contentAlignment = Alignment.Center) {
             Text(

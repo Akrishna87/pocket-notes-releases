@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
 package app.pocketnotes.ui
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -10,6 +13,23 @@ import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +51,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
@@ -51,7 +73,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -93,13 +118,44 @@ fun PocketNotesRoot(viewModel: PocketNotesViewModel, saveViewModel: SaveViewMode
     if (taste.place == null) TasteScreen(taste.languages, null, onBack = null, onDone = viewModel::setTaste) else Main(viewModel, saveViewModel)
 }
 
+/** The screens that are side by side in the bar at the bottom. */
+private val tabs = setOf(LINKS, SUGGESTIONS, POCKETS)
+private val withNavBar = tabs + POCKET
+private val withId = listOf(navArgument("id") { type = NavType.LongType })
+
+private typealias Move = AnimatedContentTransitionScope<NavBackStackEntry>
+
+private val Move.betweenTabs get() = initialState.destination.route in tabs && targetState.destination.route in tabs
+
+/** Between a list and a link's page the picture travels, which is movement enough. A web page is too heavy to slide. */
+private val Move.fadesOnly get() = listOf(initialState, targetState).any { it.destination.route == DETAIL || it.destination.route == BROWSER || it.destination.route == IMAGE }
+
+private fun Move.arrive(forward: Boolean): EnterTransition = when {
+    betweenTabs -> fadeIn(tween(220, delayMillis = 60)) + scaleIn(tween(280, delayMillis = 60), initialScale = 0.98f)
+    fadesOnly -> fadeIn(tween(CALM))
+    else -> fadeIn(tween(CALM)) + slideInHorizontally(tween(CALM)) { if (forward) it / 6 else -it / 12 }
+}
+
+private fun Move.leave(forward: Boolean): ExitTransition = when {
+    betweenTabs -> fadeOut(tween(90))
+    fadesOnly -> fadeOut(tween(CALM))
+    else -> fadeOut(tween(QUICK)) + slideOutHorizontally(tween(CALM)) { if (forward) -it / 12 else it / 6 }
+}
+
+/** A screen whose pictures can travel to another one. */
+private fun NavGraphBuilder.pictureScreen(route: String, shared: SharedTransitionScope, arguments: List<NamedNavArgument> = emptyList(), content: @Composable (NavBackStackEntry) -> Unit) =
+    composable(route, arguments) { entry ->
+        CompositionLocalProvider(LocalPictureTravel provides remember(shared, this) { PictureTravel(shared, this) }) { content(entry) }
+    }
+
 @Composable
 private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) {
     val taste by viewModel.suggestionState.collectAsStateWithLifecycle()
     val library by viewModel.library.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
-    val route = entry?.destination?.route
+    // The first screen is not known yet when the app starts, and the bar should be there from the start.
+    val route = entry?.destination?.route ?: LINKS
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -149,148 +205,157 @@ private fun Main(viewModel: PocketNotesViewModel, saveViewModel: SaveViewModel) 
 
     Box(Modifier.fillMaxSize().background(AppTheme.colors.background)) {
         Column {
-            NavHost(nav, startDestination = LINKS, modifier = Modifier.weight(1f)) {
-                composable(LINKS) {
-                    val suggestions by viewModel.suggestionList.collectAsStateWithLifecycle()
-                    LinksScreen(
-                        library, suggestions.items.filter { it.url !in suggestions.savedIds }, updateNotice, autoBackup.failed,
-                        LinksActions(
-                            open = { nav.navigate("link/$it") },
-                            settings = { nav.navigate(SETTINGS) { launchSingleTop = true } },
-                            update = { context.openLink(it.downloadUrl) },
-                            updateLater = viewModel::hideUpdateNotice,
-                            paste = {
-                                scope.launch {
-                                    saveViewModel.start(clipboard.text(context))
-                                    saving = true
-                                }
-                            },
-                            chooseImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                            restoreBackup = restoreBackup,
-                            loadSuggestions = { viewModel.refreshSuggestions(false) },
-                            openSuggestion = { nav.openPage(context, it.url, it.kind) },
-                            allSuggestions = { nav.switchTo(SUGGESTIONS) },
-                        ),
-                    )
-                }
-                composable(SETTINGS) {
-                    SettingsScreen(
-                        BuildConfig.VERSION_NAME, updateStatus, autoBackup,
-                        taste = tasteSummary(taste.languages, taste.place),
-                        onTaste = { nav.navigate(TASTE) { launchSingleTop = true } },
-                        onBack = { nav.popBackStack() },
-                        onBackUp = {
-                            if (library.links.isEmpty() && library.collections.isEmpty()) viewModel.nothingToBackUp()
-                            else context.pickFile(chooseBackupPlace, "pocket-notes-${LocalDate.now()}.backup")
-                        },
-                        onRestore = restoreBackup,
-                        onAutoBackup = { context.pickFile(chooseAutoBackupPlace, "pocket-notes-automatic.backup") },
-                        onAutoBackupOff = viewModel::turnOffAutoBackup,
-                        onUpdate = { context.openLink(it.downloadUrl) },
-                    )
-                }
-                composable(SUGGESTIONS) {
-                    val suggestions by viewModel.suggestionList.collectAsStateWithLifecycle()
-                    SuggestionsScreen(
-                        suggestions,
-                        onKind = viewModel::setSuggestedKind,
-                        onRefresh = viewModel::refreshSuggestions,
-                        onOpen = { nav.openPage(context, it.url, it.kind) },
-                        onSave = { viewModel.saveSuggestion(it) { scope.launch { snackbar.showSnackbar(savedMessage(null)) } } },
-                        onOpenSaved = { nav.navigate("link/$it") },
-                        onTaste = { nav.navigate(TASTE) { launchSingleTop = true } },
-                    )
-                }
-                composable(TASTE) {
-                    TasteScreen(taste.languages, taste.place, onBack = { nav.popBackStack() }, onDone = { languages, place ->
-                        viewModel.setTaste(languages, place)
-                        nav.popBackStack()
-                    })
-                }
-                composable(POCKETS) {
-                    CollectionsScreen(library, onOpen = { nav.navigate("collection/$it") }, onNew = { editingCollection = NEW_POCKET })
-                }
-                composable(POCKET, listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
-                    val collection = library.collection(backStackEntry.arguments?.getLong("id"))
-                    if (collection != null) {
-                        CollectionScreen(
-                            collection, library.inCollection(collection.id), library::isOffline,
-                            onBack = { nav.popBackStack() },
-                            onOpen = { nav.navigate("link/$it") },
-                            onEdit = { editingCollection = collection.id },
-                            onDelete = { viewModel.deleteCollection(collection.id) },
-                        )
-                    } else {
-                        LeaveIfGone(library, nav, POCKET)
-                    }
-                }
-                composable(DETAIL, listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
-                    val link = library.link(backStackEntry.arguments?.getLong("id") ?: 0)
-                    if (link != null) {
-                        DetailScreen(
-                            link, library.offlineState(link), library.collections,
-                            DetailActions(
-                                back = { nav.popBackStack() },
-                                delete = {
-                                    viewModel.delete(link.id) { deleted ->
-                                        scope.launch {
-                                            val result = snackbar.showSnackbar(if (deleted.isImage) "Image deleted" else "Link deleted", "Undo", duration = SnackbarDuration.Long)
-                                            if (result == SnackbarResult.ActionPerformed) viewModel.restore(deleted)
-                                        }
+            SharedTransitionLayout(Modifier.weight(1f)) {
+                NavHost(
+                    nav, startDestination = LINKS,
+                    enterTransition = { arrive(forward = true) }, exitTransition = { leave(forward = true) },
+                    popEnterTransition = { arrive(forward = false) }, popExitTransition = { leave(forward = false) },
+                ) {
+                    pictureScreen(LINKS, this@SharedTransitionLayout) {
+                        val suggestions by viewModel.suggestionList.collectAsStateWithLifecycle()
+                        LinksScreen(
+                            library, suggestions.items.filter { it.url !in suggestions.savedIds }, updateNotice, autoBackup.failed,
+                            LinksActions(
+                                open = { nav.navigate("link/$it") },
+                                settings = { nav.navigate(SETTINGS) { launchSingleTop = true } },
+                                update = { context.openLink(it.downloadUrl) },
+                                updateLater = viewModel::hideUpdateNotice,
+                                paste = {
+                                    scope.launch {
+                                        saveViewModel.start(clipboard.text(context))
+                                        saving = true
                                     }
                                 },
-                                open = { if (link.isImage) nav.navigate("image/${link.id}") { launchSingleTop = true } else nav.openPage(context, link.url, link.kind) },
-                                setDone = { viewModel.setDone(link.id, it) },
-                                setTitle = { viewModel.setTitle(link.id, it) },
-                                setNote = { viewModel.setNote(link.id, it) },
-                                setKind = { viewModel.setKind(link.id, it) },
-                                setReminder = { viewModel.setReminder(link.id, it) },
-                                setCollection = { viewModel.setCollection(link.id, it) },
-                                newCollection = { linkForNewCollection = link.id; editingCollection = NEW_POCKET },
-                                toggleIngredient = { viewModel.toggleIngredient(link.id, it) },
-                                retryPreview = { viewModel.retryPreview(link.id) },
-                                read = { nav.navigate("read/${link.id}") { launchSingleTop = true } },
-                                retryArticle = { viewModel.retryArticle(link.id) },
+                                chooseImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                restoreBackup = restoreBackup,
+                                loadSuggestions = { viewModel.refreshSuggestions(false) },
+                                openSuggestion = { nav.openPage(context, it.url, it.kind) },
+                                allSuggestions = { nav.switchTo(SUGGESTIONS) },
                             ),
                         )
-                    } else {
-                        LeaveIfGone(library, nav, DETAIL)
                     }
-                }
-                composable(IMAGE, listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
-                    val link = library.link(backStackEntry.arguments?.getLong("id") ?: 0)
-                    if (link != null) ImageScreen(link, onBack = { nav.popBackStack() }) else LeaveIfGone(library, nav, IMAGE)
-                }
-                composable(BROWSER) { backStackEntry ->
-                    BrowserScreen(
-                        backStackEntry.arguments?.getString("address").orEmpty(),
-                        onClose = { nav.popBackStack(BROWSER, inclusive = true) },
-                        onOpenElsewhere = { context.openLink(it) },
-                    )
-                }
-                composable(READER, listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
-                    val id = backStackEntry.arguments?.getLong("id") ?: 0
-                    var article by remember { mutableStateOf<List<ArticleBlock>?>(null) }
-                    LaunchedEffect(id) {
-                        article = viewModel.article(id)
-                        if (article == null) nav.popBackStack()
-                    }
-                    val link = library.link(id)
-                    val blocks = article
-                    if (link != null && blocks != null) {
-                        ReaderScreen(
-                            link, blocks,
+                    composable(SETTINGS) {
+                        SettingsScreen(
+                            BuildConfig.VERSION_NAME, updateStatus, autoBackup,
+                            taste = tasteSummary(taste.languages, taste.place),
+                            onTaste = { nav.navigate(TASTE) { launchSingleTop = true } },
                             onBack = { nav.popBackStack() },
-                            onOpenLink = { nav.openPage(context, it, LinkKind.ARTICLE) },
-                            onDone = {
-                                viewModel.setDone(id, true)
-                                nav.popBackStack()
+                            onBackUp = {
+                                if (library.links.isEmpty() && library.collections.isEmpty()) viewModel.nothingToBackUp()
+                                else context.pickFile(chooseBackupPlace, "pocket-notes-${LocalDate.now()}.backup")
                             },
+                            onRestore = restoreBackup,
+                            onAutoBackup = { context.pickFile(chooseAutoBackupPlace, "pocket-notes-automatic.backup") },
+                            onAutoBackupOff = viewModel::turnOffAutoBackup,
+                            onUpdate = { context.openLink(it.downloadUrl) },
                         )
+                    }
+                    composable(SUGGESTIONS) {
+                        val suggestions by viewModel.suggestionList.collectAsStateWithLifecycle()
+                        SuggestionsScreen(
+                            suggestions,
+                            onKind = viewModel::setSuggestedKind,
+                            onRefresh = viewModel::refreshSuggestions,
+                            onOpen = { nav.openPage(context, it.url, it.kind) },
+                            onSave = { viewModel.saveSuggestion(it) { scope.launch { snackbar.showSnackbar(savedMessage(null)) } } },
+                            onOpenSaved = { nav.navigate("link/$it") },
+                            onTaste = { nav.navigate(TASTE) { launchSingleTop = true } },
+                        )
+                    }
+                    composable(TASTE) {
+                        TasteScreen(taste.languages, taste.place, onBack = { nav.popBackStack() }, onDone = { languages, place ->
+                            viewModel.setTaste(languages, place)
+                            nav.popBackStack()
+                        })
+                    }
+                    composable(POCKETS) {
+                        CollectionsScreen(library, onOpen = { nav.navigate("collection/$it") }, onNew = { editingCollection = NEW_POCKET })
+                    }
+                    pictureScreen(POCKET, this@SharedTransitionLayout, withId) { backStackEntry ->
+                        val collection = library.collection(backStackEntry.arguments?.getLong("id"))
+                        if (collection != null) {
+                            CollectionScreen(
+                                collection, library.inCollection(collection.id), library::isOffline,
+                                onBack = { nav.popBackStack() },
+                                onOpen = { nav.navigate("link/$it") },
+                                onEdit = { editingCollection = collection.id },
+                                onDelete = { viewModel.deleteCollection(collection.id) },
+                            )
+                        } else {
+                            LeaveIfGone(library, nav, POCKET)
+                        }
+                    }
+                    pictureScreen(DETAIL, this@SharedTransitionLayout, withId) { backStackEntry ->
+                        val link = library.link(backStackEntry.arguments?.getLong("id") ?: 0)
+                        if (link != null) {
+                            DetailScreen(
+                                link, library.offlineState(link), library.collections,
+                                DetailActions(
+                                    back = { nav.popBackStack() },
+                                    delete = {
+                                        viewModel.delete(link.id) { deleted ->
+                                            scope.launch {
+                                                val result = snackbar.showSnackbar(if (deleted.isImage) "Image deleted" else "Link deleted", "Undo", duration = SnackbarDuration.Long)
+                                                if (result == SnackbarResult.ActionPerformed) viewModel.restore(deleted)
+                                            }
+                                        }
+                                    },
+                                    open = { if (link.isImage) nav.navigate("image/${link.id}") { launchSingleTop = true } else nav.openPage(context, link.url, link.kind) },
+                                    setDone = { viewModel.setDone(link.id, it) },
+                                    setTitle = { viewModel.setTitle(link.id, it) },
+                                    setNote = { viewModel.setNote(link.id, it) },
+                                    setKind = { viewModel.setKind(link.id, it) },
+                                    setReminder = { viewModel.setReminder(link.id, it) },
+                                    setCollection = { viewModel.setCollection(link.id, it) },
+                                    newCollection = { linkForNewCollection = link.id; editingCollection = NEW_POCKET },
+                                    toggleIngredient = { viewModel.toggleIngredient(link.id, it) },
+                                    retryPreview = { viewModel.retryPreview(link.id) },
+                                    read = { nav.navigate("read/${link.id}") { launchSingleTop = true } },
+                                    retryArticle = { viewModel.retryArticle(link.id) },
+                                ),
+                            )
+                        } else {
+                            LeaveIfGone(library, nav, DETAIL)
+                        }
+                    }
+                    composable(IMAGE, withId) { backStackEntry ->
+                        val link = library.link(backStackEntry.arguments?.getLong("id") ?: 0)
+                        if (link != null) ImageScreen(link, onBack = { nav.popBackStack() }) else LeaveIfGone(library, nav, IMAGE)
+                    }
+                    composable(BROWSER) { backStackEntry ->
+                        BrowserScreen(
+                            backStackEntry.arguments?.getString("address").orEmpty(),
+                            onClose = { nav.popBackStack(BROWSER, inclusive = true) },
+                            onOpenElsewhere = { context.openLink(it) },
+                        )
+                    }
+                    composable(READER, withId) { backStackEntry ->
+                        val id = backStackEntry.arguments?.getLong("id") ?: 0
+                        var article by remember { mutableStateOf<List<ArticleBlock>?>(null) }
+                        LaunchedEffect(id) {
+                            article = viewModel.article(id)
+                            if (article == null) nav.popBackStack()
+                        }
+                        val link = library.link(id)
+                        val blocks = article
+                        if (link != null && blocks != null) {
+                            ReaderScreen(
+                                link, blocks,
+                                onBack = { nav.popBackStack() },
+                                onOpenLink = { nav.openPage(context, it, LinkKind.ARTICLE) },
+                                onDone = {
+                                    viewModel.setDone(id, true)
+                                    nav.popBackStack()
+                                },
+                            )
+                        }
                     }
                 }
             }
-            if (route != DETAIL && route != READER && route != IMAGE && route != BROWSER && route != SETTINGS && route != TASTE) {
+            AnimatedVisibility(
+                route in withNavBar,
+                enter = expandVertically(tween(CALM), Alignment.Top) + fadeIn(tween(CALM)), exit = shrinkVertically(tween(CALM), Alignment.Top) + fadeOut(tween(QUICK)),
+            ) {
                 NavBar(
                     route,
                     onLinks = { nav.switchTo(LINKS) },
@@ -412,12 +477,15 @@ private fun NavBar(route: String?, onLinks: () -> Unit, onSuggestions: () -> Uni
 @Composable
 private fun NavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = AppTheme.colors
-    val tint = if (selected) colors.onSoft else colors.sub
+    val tint by animateColorAsState(if (selected) colors.onSoft else colors.sub, tween(QUICK), label = "tint")
+    val shown by animateFloatAsState(if (selected) 1f else 0f, tween(CALM, easing = FastOutSlowInEasing), label = "pill")
     Column(
         modifier.heightIn(min = 56.dp).clip(Shapes.control).selectable(selected, role = Role.Tab, onClick = onClick),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(54.dp, 28.dp).background(if (selected) colors.soft else Color.Transparent, Shapes.round), Alignment.Center) {
+        Box(Modifier.size(54.dp, 28.dp), Alignment.Center) {
+            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 0.4f + 0.6f * shown; alpha = shown }.background(colors.soft, Shapes.round))
+
             Icon(icon, null, Modifier.size(21.dp), tint = tint)
         }
         Text(label, Modifier.padding(top = 3.dp), style = Type.nav, color = tint, maxLines = 1, softWrap = false)

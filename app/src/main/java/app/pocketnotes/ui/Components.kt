@@ -2,6 +2,8 @@ package app.pocketnotes.ui
 
 import android.app.Activity
 import android.content.Context
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,10 +92,12 @@ fun Photo(url: String?, modifier: Modifier = Modifier, shape: Shape = Shapes.pho
     )
 }
 
-/** The picture, or else the icon of its kind on that kind's colour. */
+/** The picture, or else a designed cover. */
 @Composable
-fun Thumbnail(url: String?, kind: LinkKind, modifier: Modifier = Modifier, shape: Shape = Shapes.photo) =
-    Photo(url, modifier, shape) { KindTile(kind, modifier, 28.dp, shape) }
+fun Thumbnail(url: String?, cover: CoverOf, modifier: Modifier = Modifier, shape: Shape = Shapes.photo) =
+    Photo(url, modifier, shape) { Cover(cover, modifier, shape) }
+
+val SavedLink.cover get() = CoverOf(url, siteName, kind)
 
 @Composable
 fun KindTile(kind: LinkKind, modifier: Modifier = Modifier, iconSize: Dp = 22.dp, shape: Shape = Shapes.photo) =
@@ -173,9 +177,11 @@ fun KindTiles(kinds: List<LinkKind>, isChosen: (LinkKind) -> Boolean, onTap: (Li
             kinds.forEach { kind ->
                 val chosen = isChosen(kind)
                 val style = kind.style
+                val fill by animateColorAsState(if (chosen) style.strong else style.soft, tween(QUICK), label = "fill")
+                val tint by animateColorAsState(if (chosen) colors.sheet else style.strong, tween(QUICK), label = "tint")
                 val tap = if (several) Modifier.toggleable(chosen, role = Role.Checkbox) { onTap(kind) } else Modifier.selectable(chosen, role = Role.Tab) { onTap(kind) }
                 Column(Modifier.width(width).clip(Shapes.photo).then(tap).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconTile(style.icon, if (chosen) style.strong else style.soft, if (chosen) colors.sheet else style.strong, Modifier.size(48.dp), 23.dp)
+                    IconTile(style.icon, fill, tint, Modifier.size(48.dp), 23.dp)
                     Text(style.plural, Modifier.padding(top = 6.dp), style = Type.nav, color = colors.ink, maxLines = 1, softWrap = false)
                 }
             }
@@ -244,10 +250,10 @@ fun MetaLine(link: SavedLink, offline: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun LinkRow(link: SavedLink, offline: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.padding(horizontal = CardGutter, vertical = 5.dp).fillMaxWidth().card().clickable(role = Role.Button, onClick = onClick).padding(11.dp),
+        modifier.padding(horizontal = CardGutter, vertical = 5.dp).fillMaxWidth().cardButton(onClick = onClick).padding(11.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        Thumbnail(link.imageUrl, link.kind, Modifier.size(80.dp))
+        Thumbnail(link.imageUrl, link.cover, Modifier.travels(link.id).size(80.dp))
         Column(Modifier.weight(1f)) {
             Text(link.title, style = Type.row, color = AppTheme.colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
             MetaLine(link, offline, Modifier.padding(top = 6.dp))
@@ -258,13 +264,16 @@ fun LinkRow(link: SavedLink, offline: Boolean, onClick: () -> Unit, modifier: Mo
 @Composable
 fun Chip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AppTheme.colors
+    val fill by animateColorAsState(if (selected) colors.primary else colors.sheet, tween(QUICK), label = "fill")
+    val edge by animateColorAsState(if (selected) colors.primary else colors.edge, tween(QUICK), label = "edge")
+    val ink by animateColorAsState(if (selected) colors.onPrimary else colors.ink, tween(QUICK), label = "ink")
     Box(
         modifier.heightIn(min = 44.dp).clip(Shapes.chip)
-            .background(if (selected) colors.primary else colors.sheet)
-            .border(1.dp, if (selected) colors.primary else colors.edge, Shapes.chip)
+            .background(fill)
+            .border(1.dp, edge, Shapes.chip)
             .selectable(selected, role = Role.Button, onClick = onClick).padding(horizontal = 15.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, style = Type.chip, color = if (selected) colors.onPrimary else colors.ink) }
+    ) { Text(label, style = Type.chip, color = ink) }
 }
 
 @Composable

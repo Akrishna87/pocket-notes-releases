@@ -153,8 +153,8 @@ private fun StartCard(actions: LinksActions) {
 @Composable
 private fun SuggestionCard(suggestion: Suggestion, onClick: () -> Unit) {
     val colors = AppTheme.colors
-    Column(Modifier.width(212.dp).card().clickable(role = Role.Button, onClickLabel = suggestion.kind.style.open, onClick = onClick)) {
-        Thumbnail(suggestion.imageUrl, suggestion.kind, Modifier.fillMaxWidth().height(118.dp), RectangleShape)
+    Column(Modifier.width(212.dp).cardButton(suggestion.kind.style.open, onClick)) {
+        Thumbnail(suggestion.imageUrl, CoverOf(suggestion.url, suggestion.siteName, suggestion.kind), Modifier.fillMaxWidth().height(118.dp), RectangleShape)
         Column(Modifier.padding(start = 14.dp, end = 12.dp, top = 11.dp, bottom = 14.dp)) {
             // Two lines for every title, so that all cards are equally tall.
             Text(suggestion.title, style = Type.row, color = colors.ink, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -178,8 +178,8 @@ private fun Notice(title: String, body: String, icon: ImageVector, actions: @Com
 
 @Composable
 private fun LeadStory(link: SavedLink, offline: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.padding(horizontal = CardGutter, vertical = 5.dp).fillMaxWidth().card().clickable(role = Role.Button, onClick = onClick)) {
-        Thumbnail(link.imageUrl, link.kind, Modifier.fillMaxWidth().height(190.dp), RectangleShape)
+    Column(modifier.padding(horizontal = CardGutter, vertical = 5.dp).fillMaxWidth().cardButton(onClick = onClick)) {
+        Thumbnail(link.imageUrl, link.cover, Modifier.travels(link.id).fillMaxWidth().height(190.dp), RectangleShape)
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
             Text(link.title, style = Type.lead, color = AppTheme.colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
             MetaLine(link, offline, Modifier.padding(top = 6.dp))

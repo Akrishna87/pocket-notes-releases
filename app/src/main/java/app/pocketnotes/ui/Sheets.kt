@@ -167,7 +167,7 @@ private fun ChosenImages(draft: Draft, onTitle: (String) -> Unit, onImages: () -
 private fun FoundLink(draft: Draft, url: String) {
     val kind = draft.preview?.kind?.takeIf { it != LinkKind.OTHER } ?: guessKind(url)
     Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Thumbnail(draft.preview?.imageUrl, kind, Modifier.size(96.dp))
+        Thumbnail(draft.preview?.imageUrl, CoverOf(url, draft.preview?.siteName ?: siteNameOf(url), kind), Modifier.size(96.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 draft.preview?.title ?: draft.sharedTitle?.takeIf { it.isNotBlank() } ?: siteNameOf(url),

@@ -80,8 +80,11 @@ Raise `versionCode` and `versionName`, build a signed release, and in one commit
   `data/Article.kt` finds the article on a page, using Readability4J (Apache License 2.0).
 - `data/SuggestionSources.kt`: where suggestions come from, by language and place (public feeds, no keys).
 - `data/Suggestions.kt`: reading those feeds, and the order suggestions are shown in.
+- `data/SiteLogos.kt`: logos for links without a photo. They come from the site itself, never from a logo service, so no one
+  else learns what people save.
 - `data/Updates.kt`: looks for a newer version in `latest.json`.
 - `ui/Theme.kt`: every colour, font, shape and kind style.
+- `ui/Cover.kt`: the drawn cover for links without a photo. `ui/Motion.kt`: how things move between screens.
 - `ui/BrowserScreen.kt`: the browser. It shows pages as they are, with no added JavaScript interface, no ad blocking and no
   background play, because YouTube's terms and Google Play's WebView rules depend on that. `placeToOpen` in
   `data/LinkUrl.kt` decides what opens in it.

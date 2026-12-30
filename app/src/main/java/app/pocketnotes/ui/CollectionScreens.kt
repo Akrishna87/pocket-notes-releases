@@ -1,7 +1,6 @@
 package app.pocketnotes.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -30,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pocketnotes.data.LinkCollection
@@ -68,12 +66,15 @@ fun CollectionsScreen(library: Library, onOpen: (Long) -> Unit, onNew: () -> Uni
 @Composable
 private fun CollectionCard(collection: LinkCollection, links: List<SavedLink>, position: Int, modifier: Modifier, onClick: () -> Unit) {
     val colors = AppTheme.colors
-    Column(modifier.card().clickable(role = Role.Button, onClick = onClick)) {
+    Column(modifier.cardButton(onClick = onClick)) {
         val photos = links.mapNotNull { it.imageUrl }.take(3)
-        if (photos.isEmpty()) {
-            // A colour of its own: that of what is inside, or else one by its place in the list.
-            val kind = links.firstOrNull()?.kind ?: LinkKind.entries[position % LinkKind.entries.size]
-            IconTile(Icons.Collection, kind.style.soft, kind.style.strong, Modifier.fillMaxWidth().height(116.dp), 34.dp, RectangleShape)
+        val first = links.firstOrNull()
+        if (first == null) {
+            // Each empty one has a colour by its place in the list.
+            val style = LinkKind.entries[position % LinkKind.entries.size].style
+            IconTile(Icons.Collection, style.soft, style.strong, Modifier.fillMaxWidth().height(116.dp), 34.dp, RectangleShape)
+        } else if (photos.isEmpty()) {
+            Cover(first.cover, Modifier.fillMaxWidth().height(116.dp), RectangleShape)
         } else {
             Mosaic(photos)
         }

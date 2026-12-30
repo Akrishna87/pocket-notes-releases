@@ -1,5 +1,13 @@
 package app.pocketnotes.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,6 +31,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,10 +81,10 @@ fun SuggestionsScreen(
                     overlap = { KindTiles(suggestedKinds, { it in list.kinds }, { onKind(it, it !in list.kinds) }, several = true) },
                 ) {
                     Text(
-                        if (list.personal) "Based on what you save. This stays on your phone." else "Pick what you like, and save anything you want to keep.",
+                        if (list.personal) "Based on what you save, on this phone only." else "Pick what you like, and save what you want.",
                         style = Type.detail, color = colors.onHeaderSub,
                     )
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Text(list.taste, Modifier.weight(1f), style = Type.section, color = colors.onHeader)
                         HeaderChip("Change", onTaste)
                     }
@@ -101,6 +109,7 @@ fun SuggestionsScreen(
                 SuggestionRow(
                     suggestion, saved = savedId != null, onOpen = { onOpen(suggestion) },
                     onSave = { if (savedId == null) onSave(suggestion) else onOpenSaved(savedId) },
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -117,35 +126,38 @@ fun SuggestionsScreen(
 }
 
 @Composable
-private fun SuggestionRow(suggestion: Suggestion, saved: Boolean, onOpen: () -> Unit, onSave: () -> Unit) {
+private fun SuggestionRow(suggestion: Suggestion, saved: Boolean, onOpen: () -> Unit, onSave: () -> Unit, modifier: Modifier = Modifier) {
     val colors = AppTheme.colors
     val style = suggestion.kind.style
     Row(
-        Modifier.padding(horizontal = CardGutter, vertical = 5.dp).fillMaxWidth().card()
-            .clickable(role = Role.Button, onClickLabel = style.open, onClick = onOpen).padding(11.dp),
-        Arrangement.spacedBy(14.dp),
+        modifier.padding(horizontal = CardGutter, vertical = 4.dp).fillMaxWidth().cardButton(style.open, onOpen).padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Thumbnail(suggestion.imageUrl, suggestion.kind, Modifier.size(104.dp))
+        Thumbnail(suggestion.imageUrl, CoverOf(suggestion.url, suggestion.siteName, suggestion.kind), Modifier.size(76.dp))
         Column(Modifier.weight(1f)) {
             Text(suggestion.title, style = Type.row, color = colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
                 Icon(style.icon, style.name, Modifier.size(15.dp), tint = style.strong)
-                Text(suggestion.siteName, Modifier.weight(1f), style = Type.meta, color = colors.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(suggestion.siteName, style = Type.meta, color = colors.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(Modifier.padding(top = 6.dp).fillMaxWidth(), Alignment.CenterEnd) { SaveButton(saved, onSave) }
         }
+        SaveButton(saved, onSave)
     }
 }
 
+/** A plus that turns into a tick. */
 @Composable
 private fun SaveButton(saved: Boolean, onClick: () -> Unit) {
     val colors = AppTheme.colors
-    val ink = if (saved) colors.onPrimary else colors.onSoft
-    Row(
-        Modifier.heightIn(min = 44.dp).clip(Shapes.chip).background(if (saved) colors.primary else colors.soft).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 13.dp),
-        Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
-    ) {
-        Icon(if (saved) Icons.Check else Icons.Add, null, Modifier.size(15.dp), tint = ink)
-        Text(if (saved) "Saved" else "Save", style = Type.section, color = ink)
+    val fill by animateColorAsState(if (saved) colors.primary else colors.soft, tween(QUICK), label = "fill")
+    Box(Modifier.size(48.dp).clip(Shapes.round).clickable(role = Role.Button, onClickLabel = if (saved) "Open it in Links" else null, onClick = onClick), Alignment.Center) {
+        Box(Modifier.size(38.dp).background(fill, Shapes.round), Alignment.Center) {
+            AnimatedContent(
+                saved, transitionSpec = { (scaleIn(spring(dampingRatio = 0.5f, stiffness = 500f)) + fadeIn(tween(QUICK))) togetherWith fadeOut(tween(90)) },
+                label = "saved",
+            ) {
+                Icon(if (it) Icons.Check else Icons.Add, if (it) "Saved" else "Save", Modifier.size(if (it) 17.dp else 20.dp), tint = if (it) colors.onPrimary else colors.onSoft)
+            }
+        }
     }
 }

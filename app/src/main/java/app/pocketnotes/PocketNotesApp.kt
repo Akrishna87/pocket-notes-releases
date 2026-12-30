@@ -12,6 +12,7 @@ import app.pocketnotes.data.OfflineArticles
 import app.pocketnotes.data.PreviewFetcher
 import app.pocketnotes.data.PreviewWorker
 import app.pocketnotes.data.Reminders
+import app.pocketnotes.data.SiteLogos
 import app.pocketnotes.data.SuggestionStore
 import app.pocketnotes.data.UpdateChecker
 import app.pocketnotes.data.isImage
@@ -35,6 +36,8 @@ class PocketNotesApp : Application() {
     private val client by lazy { OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build() }
 
     val previewFetcher by lazy { PreviewFetcher(client) }
+
+    val siteLogos by lazy { SiteLogos(File(cacheDir, "logos"), previewFetcher) }
 
     val updateChecker by lazy { UpdateChecker(client, installedVersion = BuildConfig.VERSION_NAME) }
 
