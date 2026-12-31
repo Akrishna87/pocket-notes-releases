@@ -6,10 +6,14 @@ set -euo pipefail
 app=app.pocketnotes
 image="system-images;android-35;default;x86_64"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+# Without it, the tools that make the device and that start it may look in different folders.
+export ANDROID_AVD_HOME="$HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 sudo chmod 666 /dev/kvm
 yes | sdkmanager "platform-tools" "emulator" "$image" >/dev/null || true
 echo no | avdmanager create avd -n test -k "$image" --force >/dev/null
-emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/dev/null 2>&1 &
+emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >emulator.log 2>&1 &
+trap 'code=$?; [ $code = 0 ] || tail -40 emulator.log; adb emu kill >/dev/null 2>&1 || true; exit $code' EXIT
 timeout 300 adb wait-for-device
 timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
 
