@@ -65,8 +65,12 @@ the app, keeping its links, when the key matches.
 
 ## Publish a version
 
-Raise `versionCode` and `versionName`, build a signed release, and in one commit replace `pocket-notes.apk` and set
-`version` in `latest.json`. The app reads `latest.json` and tells people about the new version.
+Raise `versionCode` and `versionName` on `main`, then run the **Release** workflow under Actions. It tests and builds the app,
+signs it, installs it over the published version on an emulator, and then replaces `pocket-notes.apk` and `latest.json` in
+one commit. The app reads `latest.json` and tells people about the new version.
+
+The workflow needs two secrets: `RELEASE_KEYSTORE_B64`, the key file as base64, and `RELEASE_KEYSTORE_PASSWORD`. It stops
+when the key is not the one that signed 0.11.0.
 
 ## Where things are
 
